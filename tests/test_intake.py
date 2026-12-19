@@ -330,9 +330,10 @@ def test_validate_infers_services_when_none_ticked(api):
     from app.rules import infer_services
     desc = "Fatigue assessment of a welded crane runway beam, 2 million cycles"
     j = api.post("/api/intake/validate", json={"description": desc}).json()
-    assert not any(f["field"] == "services" for f in j["feedback"])
+    assert j["feedback"][0]["field"] == "services" and j["feedback"][0]["severity"] == "blocker"
     d = IntakeDraft(description=desc)
-    assert j["readiness"] == assess(d.model_copy(update={"services": infer_services(d, quotes())})).readiness
+    a = assess(d.model_copy(update={"services": infer_services(d, quotes())}))
+    assert (j["readiness"], j["completion_pct"], j["missing"]) == (a.readiness, a.completion_pct, a.missing)
 
 
 def test_validate_out_of_scope_keeps_services_blocker(api):

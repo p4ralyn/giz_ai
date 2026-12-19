@@ -77,3 +77,7 @@ def test_no_services_and_empty_description_gives_nothing(quotes):
 
 def test_link_unsafe():
     assert not safe("Visit https://x.io", [])
+
+
+def test_out_of_scope_text_gives_nothing(quotes):
+    assert suggest(IntakeDraft(description="Please design a marketing website for our bakery shop"), quotes) == []

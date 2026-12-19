@@ -5,7 +5,7 @@ from itertools import zip_longest
 
 from app.catalog import label
 from app.retrieval import retrieve
-from app.rules import infer_services
+from app.rules import infer_services, is_in_scope
 from app.validator import _URL
 
 _GENERIC = ("review", "report", "meeting", "kick-off", "admin")
@@ -23,7 +23,7 @@ def safe(text: str, sectors: tuple = ()) -> bool:
 
 
 def suggest(draft, quotes: list[dict]) -> list[dict]:
-    if not draft.services and not draft.description.strip():
+    if not draft.services and not is_in_scope(draft):
         return []
     top = retrieve(draft, quotes) if quotes else []
     services = list(draft.services) or infer_services(draft, quotes)

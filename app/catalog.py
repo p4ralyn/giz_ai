@@ -21,7 +21,7 @@ SERVICES = {
     "FATIGUE": {
         "label": "Fatigue / lifetime analysis (FKM)",
         "required": ["cad_model", "load_cases", "material_spec", "load_spectrum"],
-        "keywords": ["fatigue", "lifetime", "fkm", "cycles"],
+        "keywords": ["fatigue", "lifetime", "fkm", "cycles", "service life", "remaining life"],
     },
     "STEEL_EC3": {
         "label": "Steel structure verification (Eurocode 3)",
@@ -41,7 +41,7 @@ SERVICES = {
     "THERMAL": {
         "label": "Thermal / heat-transfer analysis",
         "required": ["cad_model", "operating_conditions", "material_spec"],
-        "keywords": ["thermal", "heat", "cooling"],
+        "keywords": ["thermal", "heat", "cooling", "temperature distribution", "temperature field"],
     },
 }
 

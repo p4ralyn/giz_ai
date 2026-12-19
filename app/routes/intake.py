@@ -16,9 +16,12 @@ router = APIRouter()
 def validate(draft: IntakeDraft, request: Request):
     s = request.app.state
     s.throttle("validate:" + (request.client.host if request.client else "?"), 60)
-    if not draft.services and is_in_scope(draft):  # same gate as submit
-        draft = draft.model_copy(update={"services": infer_services(draft, s.quotes)})
-    return asdict(assess(draft))
+    if draft.services or not is_in_scope(draft):  # same gate as submit
+        return asdict(assess(draft))
+    # readiness as submit stores it (inferred services), but still ask the customer to tick one
+    out = asdict(assess(draft.model_copy(update={"services": infer_services(draft, s.quotes)})))
+    out["feedback"] = [f for f in assess(draft).feedback if f["field"] == "services"] + out["feedback"]
+    return out
 
 
 class ParseText(BaseModel):

@@ -13,7 +13,7 @@ from app.models import Role, ServiceCode, StandardCode
 from app.policy import LINE_HOURS, SURCHARGE, totals
 from app.validator import _EMAIL, _PRICE, _URL, _has_phone
 
-_STD_REF = re.compile(r"\b(?:EN|DIN|ISO|ASME|AD|FKM)[ -]\d[\d.-]*(?: \d{4})?\b")  # EN 13445-3 2021: digits, not a phone
+_STD_REF = re.compile(r"\b(?:EN|DIN|ISO|ASME|AD|FKM)[ -]\d[\d.-]{0,8}(?: \d{4})?\b")  # EN 13445-3 2021: digits, not a phone
 
 
 class HLine(BaseModel):

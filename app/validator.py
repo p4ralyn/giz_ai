@@ -102,9 +102,10 @@ def validate(draft: dict, ctx: DraftContext) -> list[str]:
     fb = d.customer_feedback
     if not fb.strip():
         v.append("feedback: empty")
-    if m := _PRICE.search(fb):
+    body = fb.replace(inq.name, "") if inq.name else fb  # the customer's own name is not a link or price
+    if m := _PRICE.search(body):
         v.append(f"feedback: contains price or quote id '{m.group()}'")
-    if m := _URL.search(fb):
+    if m := _URL.search(body):
         v.append(f"feedback: contains a link '{m.group()}'")
     for code in ctx.intake.missing:
         if label(code).lower() not in fb.lower():
