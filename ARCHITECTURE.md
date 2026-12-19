@@ -8,7 +8,7 @@ Engineering Inquiry Web Tool & Quote Agent. An SME puts an inquiry form on its h
 
 The app is English-only: UI, labels, keywords, Gemini prompt and data. German was removed on purpose, and the catalogue labels are the place to add it back.
 
-Status: feature-complete prototype. Embeddable widget → FastAPI → intake assessment + retrieval + LLM draft + policy adjustments + validator → SQLite, with an engineer review page. 232 tests (unit, API, browser E2E).
+Status: feature-complete prototype. Embeddable widget → FastAPI → intake assessment + retrieval + LLM draft + policy adjustments + validator → SQLite, with an engineer review page. 276 tests (259 unit/API, 17 browser E2E).
 
 Core principle: **the code decides and the LLM only writes**. Code decides scope, what is missing or assumed, readiness, adjustment lines and all arithmetic. The LLM (Google Gemini) writes the summary, the customer feedback and the draft quote lines, and also reads pasted text and drawings into form fields. A deterministic validator checks every draft. If the model is unavailable or keeps failing validation, a mock generator with no LLM takes over.
 
@@ -17,7 +17,7 @@ Intake model: the form is organised in six pillars, **geometry, material, loads,
 Final-review fixes now in the code:
 - `operating_conditions` counts as provided when ticked, or when a design pressure or temperature is given.
 - The 3D CAD rebuild applies to 2D drawings only when a requested service needs a 3D model. A rough sketch always triggers it, and a CAD model or existing FEA model never does. Complete pressure-vessel and Eurocode 3 inquiries with drawings can therefore reach FIXED_QUOTE_READY.
-- `init_db` upserts the seed quotes on every start, so a stale local DB picks up `actual_hours` and `lessons`.
+- `init_db` refreshes the seed quotes on every start, so a stale local DB picks up new seed fields, but it never overwrites a quote that came in through the admin import (`imported` flag).
 - A wrong admin token on the import route counts toward the 5-attempt lockout inside the size guard, and a locked IP gets a 429 before its body is read.
 - Requested extra scope goes into the Gemini prompt. The printed quote marks it "Not priced unless listed above — engineer to confirm".
 
@@ -41,7 +41,7 @@ Final-review fixes now in the code:
 | `app/db.py` | SQLite access: schema, seeding from JSON, inquiry save/get/list, `add_quotes` (upsert) |
 | `app/retrieval.py` | TF-IDF retrieval of similar historical quotes |
 | `app/policy.py` | Quote policy: rate card, surcharges, tolerance, line-hour bounds, hours band, arithmetic, the fixed adjustment lines, and the prompt's pricing-rules text |
-| `app/rules.py` | Deterministic scope gate; `missing_inputs` delegates to `assess()` |
+| `app/rules.py` | Deterministic scope gate and the one service-inference rule (`keyword_services`, `infer_services`) |
 | `app/validator.py` | Deterministic validator for AI-drafted quotes (10 rules) |
 | `app/agent.py` | Pipeline orchestration: scope → service inference → assess → retrieval → LLM draft → policy → validate → retry → fallback |
 | `app/llm/mock.py` | `MockClient`: deterministic draft built from precedents (offline fallback); `extract_json` returns `None` |
@@ -68,10 +68,10 @@ While the customer fills the form, the widget calls the live endpoints (section 
 `run_pipeline(inq, quotes, client)` in `app/agent.py`:
 
 1. **Scope gate.** `is_in_scope`. For free text, the check uses the engineering keywords plus every service's keywords. If out of scope, stop with status `out_of_scope` and no draft.
-2. **Service inference.** For free-text requests with no ticked services, infer services from the catalogue keywords, or else take the top retrieved quote's services. An effective inquiry copy is used from here on.
-3. **Assessment.** `assess(eff)` (section 4, Intake) gives the missing codes, assumptions, feedback, readiness and the two-phase flag.
+2. **Service inference.** For free-text requests with no ticked services, `rules.infer_services` takes the catalogue keyword hits, or else the top retrieved quote's services. The same rule feeds the advisor, the live meter and the offline paste auto-fill. An effective inquiry copy is used from here on.
+3. **Assessment.** `assess(eff)` (section 4, Intake) runs once and gives the missing codes, assumptions, feedback, readiness and the two-phase flag. The `Intake` travels in `DraftContext(inquiry, retrieved, intake, violations)` to the client and to the validator, so neither recomputes it.
 4. **Retrieval.** `retrieve(eff, quotes)` gives the precedents.
-5. **Draft, policy and validate.** The client drafts. `_apply_policy` then runs in this order: strip any `POLICY` lines the model wrote → append `policy.adjustments(...)` → recompute subtotal, surcharge and total → append the intake assumptions (and the two-phase note and a checklist step) to `assumptions`. Last, `validate()` checks the result. If there are violations, the client gets one retry with the violations fed back, each naming the exact label it must quote.
+5. **Draft, policy and validate.** The client drafts. `_apply_policy` then runs in this order: strip any `POLICY` lines the model wrote → append `policy.adjustments(...)` → recompute subtotal, surcharge and total → append the intake assumptions (and the two-phase note and a checklist step) to `assumptions`. Last, `validate(draft, ctx)` checks the result. If there are violations, the client gets one retry with the violations fed back, each naming the exact label it must quote.
 6. **Fallback.** The mock client is never retried, because its output is deterministic. If the retry still fails, `MockClient` drafts instead (and goes through the same policy step), with `fallback_used=True` and a short `fallback_reason`. A client exception (network, timeout, 429/503, malformed JSON) skips the retry and goes straight to the mock, so the customer is never left waiting. If even the mock draft fails validation (for example, no matching past quote), `fallback_reason` tells the engineer to prepare the quote by hand.
 7. **Result.** `PipelineResult` holds status (`needs_info` if inputs are missing, else `ready_for_review`), missing codes and labels, retrieved ids, draft, final violations, llm_mode, fallback flag and reason, attempts, effective services, `readiness`, `assumptions`, `feedback`, `two_phase` and `risk_flags` (from `risk.flags(retrieved)`).
 
@@ -109,21 +109,21 @@ The validator, the mock and the prompt all read from this module, so the model i
 
 **Extraction (`app/extract.py`).** Turns pasted text or an uploaded drawing into `IntakeFields` values.
 - `from_text(text, client)` and `from_drawing(data, mime, client)` call `client.extract_json` with an all-optional `Extraction` schema (the fields plus free-text `hints`). The prompt says never to invent numbers.
-- `from_text` falls back to `rule_based(text)` (regex for grade, bar, °C, load cases, cycles, Hz, supports, services, standards, inputs, urgency, thermal regime, deliverable level) when the client is the mock or fails; on a client error it adds a "AI reading unavailable" hint. `from_drawing` has no rule-based path: without the live model it returns no fields and a hint.
+- `from_text(text, client, has_services)` falls back to `rule_based(text)` (regex for grade, bar, °C, load cases, cycles, Hz, supports, standards, inputs, urgency, thermal regime, deliverable level; services via `rules.keyword_services`) when the client is the mock or fails; on a client error it adds a "AI reading unavailable" hint. Offline it never adds services when the customer already ticked some. Numbers: a range "20-80" reads as 80, not -80, and "1,000" as a thousand. `from_drawing` has no rule-based path: without the live model it returns no fields and a hint.
 - Drawing scope is limited to `DRAWING_FIELDS` (material grade, pressure, temperature, medium, corrosion allowance, supports, inputs); `drawings_2d` is always added to `inputs`. Loads are never guessed from a drawing.
 - Every value is re-validated through `IntakeDraft`; invalid values and list members are dropped. Hints are de-duplicated, cut to 200 characters and capped at 5. `risk_hints` adds keyword hints (rotating equipment, outdoor or crane loads, welds under cyclic load).
 - `merge(current, fields, provenance, source)` fills fields without overwriting user-owned values (provenance `user_form`, or a value with no provenance). List fields are unioned. It returns the new state and provenance.
 
-**Advisor (`app/advisor.py`).** `suggest(draft, quotes)` returns up to 6 `{id, text}` suggestions of the form "Similar X projects also included: …" from the retrieved quotes' non-documentation lines, plus "Past similar projects noted: …" lessons. Per service it takes at most 2 tasks and interleaves services round-robin. It skips generic tasks (review, report, meeting, kick-off, admin) and anything already in `extra_scope`. `safe(text, sectors)` anonymises: it rejects any text with a currency amount, "k" amounts, `HQ-` ids, email, phone, an hours figure, or a client sector name.
+**Advisor (`app/advisor.py`).** `suggest(draft, quotes)` returns up to 6 `{id, text}` suggestions of the form "Similar X projects also included: …" from the retrieved quotes' non-documentation lines, plus "Past similar projects noted: …" lessons. Per service it takes at most 2 tasks and interleaves services round-robin. It skips generic tasks (review, report, meeting, kick-off, admin) and anything already in `extra_scope`. With nothing ticked it uses `infer_services`, and an out-of-scope draft gets no suggestions. `safe(text, sectors)` anonymises: it rejects any text with a currency amount, "k" amounts, `HQ-` ids, email, phone, a link, an hours figure, or a client sector name.
 
-**Ingest and risk (`app/ingest.py`, `app/risk.py`).** `from_json`, `from_csv` (one row per line item, grouped by `quote_id`; the total is derived) and `from_pdf` (Gemini `extract_json` with the `HistoricalQuote` schema; mock mode reports that the live model is needed; a non-`%PDF` file is rejected) all end in the same validation. `HistoricalQuote` checks the id pattern, rates equal the card rate, hours are positive, NaN and infinity are rejected, line services are within the quote's services, `total_eur` matches the recomputed total, and no free text contains a price, quote id, email or phone number (text screening, reusing the validator's patterns). Bad rows are reported as `{id, error}` and good rows are kept. `db.add_quotes` upserts (`INSERT OR REPLACE`). `risk.flags(retrieved)` returns one internal hint when the retrieved quotes' `actual_hours` exceeded quoted hours by more than 15 % on average; it appears on the review page only.
+**Ingest and risk (`app/ingest.py`, `app/risk.py`).** `from_json`, `from_csv` (one row per line item, grouped by `quote_id`; the total is derived) and `from_pdf` (Gemini `extract_json` with the `HistoricalQuote` schema; mock mode reports that the live model is needed; a non-`%PDF` file is rejected) all end in the same validation. `HistoricalQuote` checks the id pattern, rates equal the card rate, line hours are within the validator's `policy.LINE_HOURS` band (so an import can never poison later drafts), NaN and infinity are rejected, line services are within the quote's services, `total_eur` matches the recomputed total, and no free text contains a price, quote id, email, phone number or link (validator patterns; standard references such as "EN 13445-3 2021" are not read as phone numbers). The PDF prompt takes its rates and surcharges from `policy`; a PDF quote without an id gets the next free `HQ-<year>-901…`. Bad rows are reported as `{id, error}` and good rows are kept. `db.add_quotes` upserts and marks the row `imported=1`. `risk.flags(retrieved)` returns one internal hint when the retrieved quotes' `actual_hours` exceeded quoted hours by more than 15 % on average; it appears on the review page only.
 
-**API (`app/main.py`, `app/routes/`).** `create_app(settings=None, client=None)` opens one SQLite connection, loads the quotes once, and picks the LLM client once at startup. The size guard is pure ASGI, and `throttle(key, limit)` is a per-IP, per-bucket sliding 60-second window kept in memory.
+**API (`app/main.py`, `app/routes/`).** `create_app(settings=None, client=None)` opens one SQLite connection, loads the quotes once, and picks the LLM client once at startup. The size guard is pure ASGI; for parse-drawing it also checks the drawing rate limit before reading the body. `throttle(key, limit)` is a per-IP, per-bucket sliding 60-second window kept in memory behind one lock. A `RequestValidationError` handler returns 422 as `{detail: [{type, loc, msg}]}` without echoing the input, so a NaN body gets a 422 instead of a 500.
 
 | Route | Access | Throttle bucket (per IP per minute) | Purpose |
 |---|---|---|---|
 | `POST /api/inquiries` | public | bare IP, `RATE_LIMIT_PER_MIN` (10) | submit an inquiry |
-| `POST /api/intake/validate` | public | `validate`, 60 | `assess()` result for an `IntakeDraft` |
+| `POST /api/intake/validate` | public | `validate`, 60 | `assess()` result for an `IntakeDraft`; with nothing ticked and in-scope text, readiness uses `infer_services` (as submit does) and the "select a service" item stays first |
 | `POST /api/intake/parse-text` | public | `parse`, 30 | text → fields, provenance, hints, llm mode |
 | `POST /api/intake/parse-drawing` | public | `drawing`, 6 | PNG, JPG or PDF drawing → fields (same reply shape) |
 | `POST /api/advisor` | public | `advisor`, 60 | anonymised suggestions for an `IntakeDraft` |
@@ -145,7 +145,7 @@ Body size caps: 20 KB by default. `/api/intake/parse-drawing` allows 8 MB (the d
 - "from text" / "from drawing" badges next to auto-filled fields, driven by `provenance`
 - an advisor side panel with "add" buttons that put suggestions into `extra_scope` (maximum 10)
 
-It shows field errors for 422 responses and a retry message for 429. After submitting it shows the readiness and assumptions. Results appear in a `role=status` box that takes focus. The widget never shows prices. All DOM text is set with `textContent`, so there is no innerHTML XSS.
+It flags out-of-range fields live (a 422 from `/api/intake/validate` marks the control and adds a "Please check" item without re-rendering), shows field errors for 422 responses on submit and a retry message for 429. Quick-reply chips only appear for fields that are visible. After submitting it shows the readiness and assumptions. Results appear in a `role=status` box that takes focus. The widget never shows prices. All DOM text is set with `textContent`, so there is no innerHTML XSS.
 
 **Embedding on the SME homepage.** Either `<script src="https://HOST/widget.js" defer></script><inquiry-widget api-base="https://HOST"></inquiry-widget>`, or `<iframe src="https://HOST/embed">`. Allowed origins come from `CORS_ORIGINS`. No `X-Frame-Options` header is set, so the iframe embed keeps working.
 
@@ -164,15 +164,15 @@ It shows field errors for 422 responses and a retry message for 429. After submi
 
 A "Print quote" button builds a print-only template (company header, quote table, assumptions, signature lines) and calls `window.print()`.
 
-**Rules (`app/rules.py`).** `is_in_scope(inq)` returns true when any service is ticked. Otherwise the description must contain an engineering keyword and no out-of-scope keyword. The engineering check uses `ENGINEERING_KEYWORDS` plus all service keywords. Matching is whole-word for keywords of 3 characters or fewer and word-prefix for longer ones. `missing_inputs(inq)` returns `assess(inq).missing`, in the order geometry, operating conditions, depth fields, project description.
+**Rules (`app/rules.py`).** `is_in_scope(inq)` returns true when any service is ticked. Otherwise the description must contain an engineering keyword and no out-of-scope keyword. The engineering check uses `ENGINEERING_KEYWORDS` plus all service keywords. Matching is whole-word for keywords of 3 characters or fewer and word-prefix for longer ones. `keyword_services(text)` returns the services whose keywords hit; `infer_services(inq, quotes)` returns those, or else the top retrieved quote's services, or `[]`.
 
 **LLM clients (`app/llm/`).** Both clients expose `name`, `generate_draft(ctx: DraftContext) -> dict` and `extract_json(...)`.
 - **`MockClient`.** For each service it copies line items from the first retrieved quote containing that service, at card rates, citing that quote, with the urgency surcharge applied. It writes the summary and the feedback (missing labels verbatim, never money) from templates, and includes the intake assumptions. `extract_json` returns `None`, so callers use the rule-based path.
-- **`GeminiClient`.** Calls `google-genai` `generate_content` with `response_mime_type=application/json`, with a 30 s timeout, behind the concurrency and daily caps. `generate_draft` uses `response_json_schema=AgentDraft`. `extract_json(prompt, schema, file_bytes, mime)` sends the schema through `loose_schema`, which drops value constraints Gemini cannot serve (pattern, min/max, length, format); pydantic re-validates the output. The draft prompt contains the role, the rate card (for line items only), the retrieved quotes without amounts, the citation and coverage rules, the validator rules in plain words, the missing labels, the fields marked "not sure", and previous violations. Customer text goes inside an escaped `<customer_inquiry>` data block. The prompt also says to greet the customer by full name without guessing gender or adding titles, and not to claim that files were reviewed. `get_client(settings)` (in `app/agent.py`) selects mock, gemini or auto (Gemini if `GEMINI_API_KEY` is set).
+- **`GeminiClient`.** Calls `google-genai` `generate_content` with `response_mime_type=application/json`, with a 30 s timeout, behind the concurrency and daily caps. The semaphore is taken before a call is counted, so a busy refusal costs no quota, and auto-fill (`extract_json`) may use at most half of the daily limit, so drafts always keep budget. `generate_draft` uses `response_json_schema=AgentDraft`. `extract_json(prompt, schema, file_bytes, mime)` sends the schema through `loose_schema`, which drops value constraints Gemini cannot serve (pattern, min/max, length, format); pydantic re-validates the output. The draft prompt contains the role, the rate card (for line items only), the retrieved quotes without amounts (inside an escaped `<historical_quotes>` data block, since imported text is untrusted), the citation and coverage rules, the validator rules in plain words, the missing labels, the fields marked "not sure", and previous violations. Customer text goes inside an escaped `<customer_inquiry>` data block. The prompt also says to greet the customer by full name without guessing gender or adding titles, and not to claim that files were reviewed. `get_client(settings)` (in `app/agent.py`) selects mock, gemini or auto (Gemini if `GEMINI_API_KEY` is set).
 
 **Retrieval (`app/retrieval.py`).** `retrieve(inq, quotes, k=3)` first takes the best-matching quote for each requested service, so every service has a precedent. It then fills up to `max(k, len(services))` by TF-IDF cosine over title, description, services and standards, with ties broken by quote id.
 
-**Validator (`app/validator.py`).** `validate(draft, inq, retrieved, missing) -> list[str]` returns tagged violations; an empty list means valid. Rules:
+**Validator (`app/validator.py`).** `validate(draft, ctx: DraftContext) -> list[str]` returns tagged violations; an empty list means valid. Rules:
 1. Schema
 2. Rate card
 3. Arithmetic, surcharge and currency
@@ -180,15 +180,15 @@ A "Print quote" button builds a print-only template (company header, quote table
 5. Exact service coverage
 6. Hours plausibility: 0.5–80 h per line, and the total of non-policy hours within [0.7×min, 1.3×max] of the retrieved precedents per service
 7. The checklist contains a review step
-8. Customer text is non-empty, has no price, currency or HQ- id, and names every missing input. Bare numbers are deliberately not flagged, because labels such as "AD 2000" must appear.
+8. Customer text is non-empty, has no price, currency, HQ- id or link (the customer's own name is ignored for these checks), and names every missing input (`ctx.intake.missing`). Bare numbers are deliberately not flagged, because labels such as "AD 2000" must appear.
 9. No email or phone in the internal summary. ISO dates are not treated as phone numbers.
-10. Every intake assumption from `assess()` appears in the quote's assumptions
+10. Every intake assumption (`ctx.intake.assumptions`) appears in the quote's assumptions
 
 POLICY check (part of the grounding rule): a line citing `POLICY` must cite only `POLICY`. The multiset of `(task, service, role, hours)` over all POLICY lines must equal `policy.adjustments(inq)` exactly (a `Counter` comparison), so the model can neither invent nor drop adjustment lines.
 
 ## 5. Data
 
-SQLite (`DB_PATH`, `:memory:` in tests). Table `historical_quotes(id, data JSON)` is seeded from `data/historical_quotes.json` when empty, and grows through the admin import (`INSERT OR REPLACE` on the id). Table `inquiries(id, created_at, payload JSON, status, result JSON, llm_mode, fallback_used)` stores each submission with its full pipeline result, including readiness, feedback and risk flags.
+SQLite (`DB_PATH`, `:memory:` in tests). Table `historical_quotes(id, data JSON, imported)` is refreshed from `data/historical_quotes.json` on every start (rows with `imported=0` only), and grows through the admin import (`INSERT OR REPLACE`, `imported=1`). An old two-column table gets the `imported` column added at startup. Table `inquiries(id, created_at, payload JSON, status, result JSON, llm_mode, fallback_used)` stores each submission with its full pipeline result, including readiness, feedback and risk flags.
 
 The 15 seed quotes (`HQ-2025-001`…`015`) cover all six services, at least twice each, and include 3 multi-service jobs. Sectors are anonymised, every line item is tagged with a service and role, and `total_eur = Σ hours×rate × (1+surcharge)`. Every line carries `actual_hours` (the hours really spent, used for the under-quote flags), and every quote has `lessons` (short notes, used by the advisor).
 
@@ -198,16 +198,16 @@ The 15 seed quotes (`HQ-2025-001`…`015`) cover all six services, at least twic
 
 | Layer | Guardrail |
 |---|---|
-| Input | Pydantic `InquiryIn` / `IntakeDraft`: types, lengths and numeric bounds (email ≤254 characters), known codes only, email regex, strict-boolean consent required; NaN and infinity rejected in imported quotes |
-| Abuse | Per-IP, per-bucket rate limits (submit 10/min on the bare IP, validate 60, advisor 60, parse 30, drawing 6, admin failures 5); the submit limit applies before the honeypot check, so bots are throttled too; honeypot field (silent 200, nothing stored); 20 KB body cap by default, 8 MB only for parse-drawing and for quote import with a valid admin token, enforced on both Content-Length and streamed bytes (413); uploads checked for type and magic bytes |
+| Input | Pydantic `InquiryIn` / `IntakeDraft`: types, lengths and numeric bounds (email ≤254 characters), known codes only, email regex, strict-boolean consent required; NaN and infinity rejected (422, input not echoed) |
+| Abuse | Per-IP, per-bucket rate limits (submit 10/min on the bare IP, validate 60, advisor 60, parse 30, drawing 6, admin failures 5; the drawing limit is checked before the body is read); the submit limit applies before the honeypot check, so bots are throttled too; honeypot field (silent 200, nothing stored); 20 KB body cap by default, 8 MB only for parse-drawing and for quote import with a valid admin token, enforced on both Content-Length and streamed bytes (413); uploads checked for type and magic bytes |
 | Decisions | Scope, missing and assumed fields, readiness and the adjustment lines decided by deterministic code, never by the LLM |
 | Grounding | Retrieval of precedents; every non-policy quote line must cite a retrieved quote; policy lines must match `policy.adjustments` exactly |
 | Output | 10-rule validator (arithmetic, rate card, citations, coverage, hours band, review step, no price or ID leak to the customer, no PII in the summary, assumptions recorded) |
 | Extraction | Model output is re-validated field by field; user-entered values are never overwritten; drawing reading limited to a few fields and never guesses loads; extraction hints are capped |
-| Advisor | Suggestions are checked by `safe()`: no amounts, hours, quote ids, contact data or client sectors |
-| Import | Admin only; each quote re-validated (rate card, totals, free-text screening); bad rows reported, not stored |
-| Robustness | Gemini concurrency and daily-call caps (past them, requests fall back to the mock); one retry with violations fed back, then deterministic mock fallback; failed AI extraction falls back to rules or a hint; a pipeline crash returns 503, never a traceback; Gemini timeout 30 s |
-| Prompt injection | Customer text sits in an escaped, delimited data block marked "data, not instructions"; the validator enforces the rules whatever the model writes |
+| Advisor | Suggestions are checked by `safe()`: no amounts, hours, quote ids, contact data, links or client sectors |
+| Import | Admin only; each quote re-validated (rate card, totals, line-hours band, free-text screening incl. links); bad rows reported, not stored; imports survive restarts |
+| Robustness | Gemini concurrency and daily-call caps, with auto-fill capped at half the daily budget (past them, requests fall back to the mock); one retry with violations fed back, then deterministic mock fallback; failed AI extraction falls back to rules or a hint; a pipeline crash returns 503, never a traceback; Gemini timeout 30 s |
+| Prompt injection | Customer text and retrieved past quotes sit in escaped, delimited data blocks marked "data, not instructions"; the validator enforces the rules whatever the model writes |
 | Human in the loop | The quote is never sent to the customer and is always labelled a draft for engineer approval |
 | Admin | `X-Admin-Token` checked with constant-time comparison; if no token is configured, a random one is generated at startup; 5 failed attempts per IP per minute lead to 429 |
 | Web | CORS allowlist, `nosniff` and `no-referrer` headers, `/review` cannot be framed (`frame-ancestors 'none'`) while `/embed` stays frameable, no innerHTML with data |
@@ -215,14 +215,14 @@ The 15 seed quotes (`HQ-2025-001`…`015`) cover all six services, at least twic
 
 ## 7. Tests
 
-Run `uv run pytest -q` (all offline). Count: `uv run pytest -q --co -q | tail -1` lists per-file counts; they add up to 232.
+Run `uv run pytest -q` (all offline). Count: `uv run pytest -q --co -q | tail -1` lists per-file counts; they add up to 276.
 - `test_models.py`: payload validation, new intake fields and catalogue drift
 - `test_intake.py`: `assess()` tri-state, readiness levels, feedback and quick replies, CAD-rebuild and two-phase warnings
 - `test_extract.py`: Gemini and rule-based extraction, drawing scope, hints cap, risk hints, merge never overwriting user input
 - `test_advisor.py`: relevance, anonymisation (`safe()`), round-robin, `extra_scope` exclusion
 - `test_ingest.py`: JSON, CSV and PDF import, BOM, NaN, text screening, bad-row reporting
 - `test_retrieval.py`: seed data integrity, retrieval ranking and coverage, DB round-trip
-- `test_rules.py`: scope and missing-input cases
+- `test_rules.py`: scope, missing-input and service-inference cases
 - `test_validator.py`: one test per rule, the POLICY Counter check, and false-positive guards
 - `test_policy.py`: arithmetic, the hours band, and agreement between the prompt rules and the validator band
 - `test_agent.py`: mock validity for every service, fallback and retry paths, policy lines and totals, injection resistance, service inference, prompt contents and escaping
