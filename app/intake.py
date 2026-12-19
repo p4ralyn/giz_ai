@@ -27,7 +27,7 @@ def _provided(code: str, inq) -> bool:
     if code in ("cad_model", "drawings_2d"):
         return bool(GEOMETRY & have)
     if code == "operating_conditions":
-        return code in have
+        return code in have or inq.design_pressure_bar is not None or inq.design_temp_c is not None
     if code == "pressure_standard":
         return bool(PRESSURE_STANDARDS & set(inq.standards))
     if code == "deliverable_level" and inq.deliverables:

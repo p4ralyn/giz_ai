@@ -47,7 +47,7 @@
   "duration_weeks": 3,
   "outcome": "won",
   "lessons": [
-   "Nozzle and connected piping loads had to be added late",
+   "Weld toe stress hot spots had to be reviewed after the first load case run",
    "Weld details needed a finer local mesh than planned"
   ]
  },
@@ -150,7 +150,7 @@
   "duration_weeks": 4,
   "outcome": "lost",
   "lessons": [
-   "Nozzle and connected piping loads had to be added late"
+   "Casting wall-thickness variations needed local mesh refinement after the first run"
   ]
  },
  {
@@ -794,7 +794,7 @@
   "duration_weeks": 6,
   "outcome": "won",
   "lessons": [
-   "Nozzle and connected piping loads had to be added late"
+   "Mount stiffness assumptions were revised after the first modal run"
   ]
  }
 ]
