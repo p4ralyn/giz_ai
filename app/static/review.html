@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Engineer review</title>
+<style>
+:root{--ink:#1d2733;--navy:#1f4e79;--steel:#566579;--line:#d5dde7}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:#f4f6f9;font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{background:var(--navy);color:#fff;padding:12px 20px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+header h1{font-size:18px;margin:0;margin-right:auto}
+main{max-width:1100px;margin:0 auto;padding:20px}
+input,button{font:inherit;padding:6px 10px;border-radius:3px;border:1px solid #9aa9ba}
+button{background:#fff;cursor:pointer}
+table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line)}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:#e9eef4;font-weight:600}
+td.n,th.n{text-align:right}
+#list tbody tr{cursor:pointer}
+#list tbody tr:hover{background:#eef4fb}
+#list tbody tr.sel{background:#dce9f7}
+.badge{display:inline-block;padding:1px 8px;border-radius:10px;font-size:13px;background:#e3e9f0}
+.ready_for_review{background:#d8efd8}.needs_info{background:#fbeccb}.out_of_scope{background:#f3d6d6}
+.draft{margin:16px 0 8px;padding:8px 12px;border-left:5px solid #b36b00;background:#fff4e0;font-weight:700}
+.ok{padding:8px 12px;background:#d8efd8;border-left:5px solid #2d7a2d;font-weight:600}
+.bad{padding:8px 12px;background:#f8dcdc;border-left:5px solid #b33}
+h2{font-size:18px;color:var(--navy);margin:24px 0 6px}
+pre{white-space:pre-wrap;background:#fff;border:1px solid var(--line);padding:10px;margin:0}
+#err{color:#b33}
+</style>
+</head>
+<body>
+<header>
+  <h1>Engineer review</h1>
+  <label>Admin token <input id="token" type="password" autocomplete="off"></label>
+  <button id="load">Load inquiries</button>
+</header>
+<main>
+  <p id="err" role="alert"></p>
+  <table id="list" hidden>
+    <thead><tr><th class="n">ID</th><th>Time</th><th>Status</th><th>Services</th><th>LLM mode</th><th>Fallback</th></tr></thead>
+    <tbody></tbody>
+  </table>
+  <div id="detail"></div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const tok = $("token");
+tok.value = sessionStorage.getItem("adminToken") || "";
+
+function el(tag, a, ...kids) {
+  const n = document.createElement(tag);
+  if (typeof a === "string") n.textContent = a;
+  else if (a) for (const k in a) n.setAttribute(k, a[k]);
+  n.append(...kids);
+  return n;
+}
+const td = (v, cls) => el("td", cls ? { class: cls } : null, String(v ?? ""));
+const list = (arr) => el("ul", null, ...arr.map((x) => el("li", String(x))));
+const eur = (n) => Number(n || 0).toLocaleString("en-GB", { style: "currency", currency: "EUR" });
+
+async function api(path) {
+  const r = await fetch(path, { headers: { "X-Admin-Token": tok.value } });
+  if (r.status === 401) throw new Error("Wrong or missing admin token.");
+  if (!r.ok) throw new Error("Request failed: " + r.status);
+  return r.json();
+}
+
+async function loadList() {
+  $("err").textContent = "";
+  sessionStorage.setItem("adminToken", tok.value);
+  try {
+    const rows = await api("/api/inquiries");
+    const body = $("list").tBodies[0];
+    body.replaceChildren(...rows.map((q) => {
+      const tr = el("tr", { "data-testid": "row-" + q.id },
+        td(q.id, "n"), td(q.created_at),
+        el("td", null, el("span", { class: "badge " + q.status }, q.status)),
+        td((q.payload.services || []).join(", ")), td(q.llm_mode), td(q.fallback_used ? "yes" : "no"));
+      tr.onclick = () => {
+        body.querySelectorAll("tr").forEach((r) => r.classList.remove("sel"));
+        tr.classList.add("sel");
+        showDetail(q.id);
+      };
+      return tr;
+    }));
+    $("list").hidden = false;
+    if (!rows.length) $("err").textContent = "No inquiries yet.";
+  } catch (e) { $("list").hidden = true; $("err").textContent = e.message; }
+}
+
+async function showDetail(id) {
+  const d = $("detail");
+  try {
+    const q = await api("/api/inquiries/" + id);
+    const r = q.result || {}, dr = r.draft, p = q.payload;
+    const out = [el("h2", `Inquiry ${q.id}: ${p.name}, ${p.company || "no company"} (${p.email})`),
+      el("h2", "Request"), el("pre", p.description)];
+    out.push(el("h2", "Missing inputs"), (r.missing || []).length ? list(r.missing) : el("p", "None."));
+    out.push(el("h2", "Retrieved quote IDs"), el("p", (r.retrieved_ids || []).join(", ") || "None."));
+    if (dr) {
+      const qt = dr.quote;
+      out.push(el("h2", "Internal summary"), el("pre", dr.internal_summary));
+      out.push(el("div", { class: "draft" }, "DRAFT — requires engineer approval"));
+      const t = el("table", null,
+        el("thead", null, el("tr", null, ...["Task", "Service", "Role", "Hours", "Rate", "Amount"].map((h, i) => el("th", i > 2 ? { class: "n" } : null, h)))),
+        el("tbody", null, ...qt.line_items.map((li) => el("tr", null,
+          td(li.task), td(li.service), td(li.role), td(li.hours, "n"), td(li.rate, "n"), td(eur(li.amount), "n")))));
+      t.tBodies[0].append(
+        el("tr", null, el("td", { colspan: "5" }, "Subtotal"), td(eur(qt.subtotal), "n")),
+        el("tr", null, el("td", { colspan: "5" }, `Urgency surcharge ${qt.urgency_surcharge_pct}%`), td(eur(qt.total - qt.subtotal), "n")),
+        el("tr", null, el("th", { colspan: "5" }, "Total (EUR)"), el("th", { class: "n" }, eur(qt.total))));
+      out.push(t);
+      out.push(el("h2", "Assumptions"), list(qt.assumptions), el("h2", "Exclusions"), list(qt.exclusions));
+      out.push(el("h2", "Engineer checklist"), list(dr.checklist.map((c) => `${c.step} (${c.role})`)));
+    } else out.push(el("p", "No draft (request declined or out of scope)."));
+    const v = r.violations || [];
+    out.push(el("h2", "Validator"), v.length ? el("div", { class: "bad" }, el("strong", "Validator: violations"), list(v)) : el("div", { class: "ok" }, "Validator: passed"));
+    out.push(el("h2", "Fallback"), el("p", r.fallback_used ? `Fallback used: ${r.fallback_reason || "unknown reason"}` : "No fallback. LLM mode: " + q.llm_mode));
+    out.push(el("h2", "Customer message sent"), el("pre", dr ? dr.customer_feedback : "(none)"));
+    d.replaceChildren(...out);
+    d.scrollIntoView();
+  } catch (e) { d.replaceChildren(el("p", { id: "err" }, e.message)); }
+}
+
+$("load").onclick = loadList;
+tok.addEventListener("keydown", (e) => e.key === "Enter" && loadList());
+if (tok.value) loadList();
+</script>
+</body>
+</html>
