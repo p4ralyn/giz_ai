@@ -82,9 +82,9 @@ def test_ready_for_review_when_complete(make_inquiry, quotes):
 
 
 def test_client_exception_falls_back_to_mock(make_inquiry, quotes):
-    res = run_pipeline(make_inquiry(), quotes, Stub(RuntimeError("timeout"), RuntimeError("timeout")))
+    res = run_pipeline(make_inquiry(), quotes, Stub(RuntimeError("timeout")))
     assert res.fallback_used and res.fallback_reason == "stub error: timeout"
-    assert res.attempts == 2 and res.violations == [] and res.draft
+    assert res.attempts == 1 and res.violations == [] and res.draft
 
 
 def test_invalid_then_valid_uses_retry(make_inquiry, quotes):
@@ -98,7 +98,7 @@ def test_invalid_then_valid_uses_retry(make_inquiry, quotes):
 
 
 def test_invalid_json_then_mock(make_inquiry, quotes):
-    res = run_pipeline(make_inquiry(), quotes, Stub(ValueError("bad json"), {"nope": 1}))
+    res = run_pipeline(make_inquiry(), quotes, Stub({"nope": 0}, {"nope": 1}))
     assert res.fallback_used and res.violations == [] and res.attempts == 2
     assert res.fallback_reason.startswith("validation failed twice: schema")
 
@@ -169,8 +169,7 @@ def test_inferred_services_exposed_and_no_quotes_guard(make_inquiry, quotes):
     assert run_pipeline(make_inquiry(services=[], description="Structural analysis of our new project please."), [], MockClient()).services == []
 
 
-def test_exception_text_not_in_retry_prompt(make_inquiry, quotes):
+def test_exception_no_second_call_and_reason_truncated(make_inquiry, quotes):
     stub = Stub(RuntimeError("secret " * 100), RuntimeError("x"))
     res = run_pipeline(make_inquiry(), quotes, stub)
-    assert stub.ctxs[1].violations == ["error: previous attempt failed (invalid or no response)"]
-    assert len(res.fallback_reason) <= 200
+    assert len(stub.ctxs) == 1 and len(res.fallback_reason) <= 200

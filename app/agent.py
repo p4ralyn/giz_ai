@@ -46,19 +46,20 @@ def run_pipeline(inq: InquiryIn, quotes: list[dict], client) -> PipelineResult:
     missing = missing_inputs(eff)
     retrieved = retrieve(eff, quotes) if quotes else []
     viol: list[str] = []
-    draft, attempts, reason = None, 0, ""
+    draft, attempts, reason, fallback = None, 0, "", False
     for _ in range(2):
         attempts += 1
         try:
             draft = client.generate_draft(DraftContext(eff, retrieved, missing, viol))
-            viol = validate(draft, eff, retrieved, missing)
-            reason = f"validation failed twice: {viol[0]}" if viol else ""
-        except Exception as e:  # any client failure counts as a failed attempt
-            draft, viol = None, ["error: previous attempt failed (invalid or no response)"]
+        except Exception as e:  # client error/timeout/429: no retry, straight to mock
             reason = f"{client.name} error: {str(e) or type(e).__name__}"[:200]
+            fallback = True
+            break
+        viol = validate(draft, eff, retrieved, missing)
         if not viol:
             break
-    fallback = bool(viol)
+        reason = f"validation failed twice: {viol[0]}"
+    fallback = fallback or bool(viol)
     if fallback:
         draft = MockClient().generate_draft(DraftContext(eff, retrieved, missing))
         viol = validate(draft, eff, retrieved, missing)

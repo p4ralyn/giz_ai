@@ -1,3 +1,5 @@
+import pytest
+
 from app.rules import is_in_scope, missing_inputs
 
 
@@ -45,3 +47,13 @@ def test_free_text_engineering_request_in_scope(make_inquiry):
 
 def test_ticked_service_wins_over_oos_words(make_inquiry):
     assert is_in_scope(make_inquiry(description="Also a website and app about production of this part"))
+
+
+@pytest.mark.parametrize("text", [
+    "Lebensdauerberechnung einer Antriebswelle unter Wechselbelastung",
+    "Ermüdungsnachweis der Schweißnaht nach FKM Richtlinie",
+    "Eigenfrequenzanalyse eines Lüftergehäuses bei Betriebsdrehzahl",
+    "application stress analysis of a bracket",
+])
+def test_free_text_keywords_in_scope(make_inquiry, text):
+    assert is_in_scope(make_inquiry(services=[], description=text))
