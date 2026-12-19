@@ -6,7 +6,7 @@ Engineering Inquiry Web Tool & Quote Agent. An SME puts an inquiry form on its h
 
 ## 1. Overview
 
-Status: feature-complete prototype. Embeddable widget → FastAPI → rules + retrieval + LLM draft + validator → SQLite, with an engineer review page. 99 tests (unit, API, browser E2E).
+Status: feature-complete prototype. Embeddable widget → FastAPI → rules + retrieval + LLM draft + validator → SQLite, with an engineer review page. 109 tests (unit, API, browser E2E).
 
 Core principle: **the code decides and the LLM only writes**. Code decides scope, missing inputs and arithmetic. The LLM (Google Gemini) writes the summary, the customer feedback and the draft quote. A deterministic validator checks every draft. If the model is unavailable or keeps failing validation, a mock generator with no LLM takes over.
 
@@ -50,7 +50,7 @@ Pipeline:
 3. **Missing inputs.** `missing_inputs(eff)` gives a list of codes.
 4. **Retrieval.** `retrieve(eff, quotes)` gives the precedents.
 5. **Draft and validate.** The client drafts and `validate()` checks it. If there are violations, the client gets one retry with the violations fed back, each naming the exact label it must quote.
-6. **Fallback.** If the retry still fails, `MockClient` drafts instead, with `fallback_used=True` and a short `fallback_reason`. A client exception (network, timeout, 429/503, malformed JSON) skips the retry and goes straight to the mock, so the customer is never left waiting.
+6. **Fallback.** The mock client is never retried, because its output is deterministic. If the retry still fails, `MockClient` drafts instead, with `fallback_used=True` and a short `fallback_reason`. A client exception (network, timeout, 429/503, malformed JSON) skips the retry and goes straight to the mock, so the customer is never left waiting. If even the mock draft fails validation (for example, no matching past quote), `fallback_reason` tells the engineer to prepare the quote by hand.
 7. **Result.** `PipelineResult` holds status (`needs_info` if inputs are missing, else `ready_for_review`), missing codes, retrieved ids, draft, final violations, llm_mode, fallback flag and reason, attempts, and effective services.
 
 `customer_message(result, lang)` returns the polite EN/DE decline for out-of-scope requests, and otherwise the draft's `customer_feedback`.
@@ -115,16 +115,17 @@ SQLite (`DB_PATH`, `:memory:` in tests). Table `historical_quotes(id, data JSON)
 
 | Layer | Guardrail |
 |---|---|
-| Input | Pydantic `InquiryIn`: types, lengths, known codes only, email regex, consent required |
-| Abuse | Honeypot field (silent 200, nothing stored), per-IP rate limit (429), 20 KB body cap enforced on both Content-Length and streamed bytes (413) |
+| Input | Pydantic `InquiryIn`: types and lengths (email ≤254 characters), known codes only, email regex, strict-boolean consent required; NaN and infinity rejected in quote numbers |
+| Abuse | Per-IP rate limit (429) applied before the honeypot check, so bots are throttled too; honeypot field (silent 200, nothing stored); 20 KB body cap enforced on both Content-Length and streamed bytes (413) |
 | Decisions | Scope and missing inputs decided by deterministic rules, never by the LLM |
 | Grounding | Retrieval of precedents; every quote line must cite a retrieved quote |
 | Output | 9-rule validator (arithmetic, rate card, citations, coverage, hours band, review step, no price or ID leak to the customer, no PII in the summary) |
 | Robustness | One retry with violations fed back, then deterministic mock fallback; a pipeline crash returns 503, never a traceback; Gemini timeout 30 s |
 | Prompt injection | Customer text sits in an escaped, delimited data block marked "data, not instructions"; the validator enforces the rules whatever the model writes |
 | Human in the loop | The quote is never sent to the customer and is always labelled a draft for engineer approval |
-| Admin | `X-Admin-Token` checked with constant-time comparison |
-| Web | CORS allowlist, `nosniff` and `no-referrer` headers, no innerHTML with data |
+| Admin | `X-Admin-Token` checked with constant-time comparison; 5 failed attempts per IP per minute lead to 429; startup warning if the token is still the default |
+| Web | CORS allowlist, `nosniff` and `no-referrer` headers, `/review` cannot be framed (`frame-ancestors 'none'`) while `/embed` stays frameable, no innerHTML with data |
+| GDPR | Consent text tells the customer their data is processed with an AI assistant (Google Gemini) and checked by engineers; only name and description go into the prompt, never the email |
 
 ## 7. Tests
 
