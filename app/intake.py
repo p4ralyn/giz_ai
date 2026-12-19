@@ -5,8 +5,7 @@ from app import policy
 from app.catalog import DESCRIPTION_MIN_DETAIL, FIELDS, PRESSURE_STANDARDS, SERVICES, label
 
 # depth field -> legacy input tick that also satisfies it (old payloads keep working)
-LEGACY = {"material_grade": "material_spec", "load_case_bucket": "load_cases",
-          "support_description": "boundary_conditions", "target_load_cycles": "load_spectrum"}
+LEGACY = {"material_grade": "material_spec", "support_description": "boundary_conditions"}
 GEOMETRY = {"cad_model", "drawings_2d", "sketch", "existing_fea"}
 ORDER = ["cad_model", "drawings_2d", "operating_conditions", *FIELDS, "project_description"]
 ASSUME_CHIP = "Not sure — engineer to propose"

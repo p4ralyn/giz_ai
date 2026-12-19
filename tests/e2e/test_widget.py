@@ -1,3 +1,4 @@
+import json
 import re
 import socket
 import threading
@@ -34,7 +35,15 @@ def live_server(tmp_path_factory):
     thread.join(timeout=5)
 
 
-def fill_form(page, inputs):
+def fill_form(page, inputs, bucket=True):
+    # the legacy widget has no load-case bucket control yet: inject it into the submit payload
+    def add_bucket(route):
+        d = route.request.post_data_json
+        d["load_case_bucket"] = "1_2"
+        route.continue_(post_data=json.dumps(d))
+
+    if bucket:
+        page.route("**/api/inquiries", add_bucket)
     page.get_by_test_id("service-FEA_STATIC").check()
     for code in inputs:
         page.get_by_test_id(f"input-{code}").check()
@@ -75,7 +84,7 @@ def test_customer_ui_shows_no_prices(page, live_server):
 
 def test_missing_submission_lists_items(page, live_server):
     page.goto(f"{live_server}/demo")
-    fill_form(page, ["cad_model"])
+    fill_form(page, ["cad_model"], bucket=False)
     page.get_by_test_id("submit").click()
     result = page.get_by_test_id("result")
     expect(result).to_be_visible()
