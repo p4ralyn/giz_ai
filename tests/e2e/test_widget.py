@@ -228,3 +228,12 @@ def test_out_of_range_value_flagged_live(page, live_server):
     inp.fill("16")
     expect(item).to_have_count(0, timeout=2000)
     expect(inp).not_to_have_class(re.compile("bad"))
+
+
+def test_unticked_inferred_meter_keeps_services_blocker_and_hides_dead_chips(page, live_server):
+    page.goto(f"{live_server}/demo")
+    page.get_by_test_id("field-description").fill("Fatigue assessment of a welded crane runway beam, 2 million cycles")
+    expect(page.get_by_test_id("fb-services")).to_be_visible()
+    expect(page.get_by_test_id("fb-target_load_cycles")).to_be_visible()
+    expect(page.get_by_test_id("qr-material_grade-0")).to_be_visible()  # field shown for every service
+    expect(page.locator('[data-testid^="qr-target_load_cycles-"], [data-testid^="qr-load_case_bucket-"]')).to_have_count(0)

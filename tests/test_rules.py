@@ -75,3 +75,10 @@ def test_infer_services_keyword_quote_fallback_and_empty():
     d = IntakeDraft(description="Bracket for a crane hook assembly")
     assert infer_services(d, []) == []
     assert infer_services(d, quotes()) == list(retrieve(d, quotes(), k=1)[0]["services"])
+
+
+def test_keywords_cover_temperature_and_life_phrasing():
+    from app.rules import keyword_services
+    assert "THERMAL" in keyword_services("Temperature distribution in an electronics housing")
+    assert "FATIGUE" in keyword_services("Remaining service life estimation of a crane hook")
+    assert keyword_services("Pressure vessel, design temperature 200 °C, design pressure 16 bar, life 20 years") == ["PRESSURE_VESSEL"]

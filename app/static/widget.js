@@ -278,7 +278,8 @@ class InquiryWidget extends HTMLElement {
     const bads = inv.map((c) => el("li", { "data-testid": "fb-invalid-" + c }, el("span", { class: "sev block blocker" }, T.sev.blocker), "Please check: " + ((this.fields.find((f) => f.code === c) || {}).label || T.f[c] || c)));
     this.fb.replaceChildren(...bads, ...(v.feedback || []).map((x) => {
       const li = el("li", { "data-testid": "fb-" + x.field }, el("span", { class: "sev " + x.severity }, T.sev[x.severity] || x.severity), x.message);
-      if ((x.quick_replies || []).length) {
+      const f = this.fields.find((f) => f.code === x.field);
+      if ((x.quick_replies || []).length && (!f || this.visible(f))) { // chips for a hidden field would be dropped by payload()
         const chips = el("div", { class: "chips" });
         x.quick_replies.forEach((q, n) => {
           const b = el("button", { type: "button", class: "chip", "data-testid": `qr-${x.field}-${n}` }, q.label);

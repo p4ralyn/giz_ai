@@ -150,3 +150,18 @@ def test_missing_violation_names_label(good):
 def test_link_in_feedback_flagged(good):
     out = check(good, lambda d: d.update(customer_feedback="Thanks, visit www.example.com for more."))
     assert any("contains a link" in v for v in out)
+
+
+def test_customer_name_not_flagged_as_link(make_inquiry):
+    from app import db
+    from app.llm.mock import MockClient
+    from app.retrieval import retrieve
+    c = db.connect(":memory:")
+    db.init_db(c)
+    quotes = db.load_quotes(c)
+    inq = make_inquiry(name="Anna from acme.de")
+    ctx = DraftContext(inq, retrieve(inq, quotes), assess(inq))
+    assert not any("link" in v for v in validate(MockClient().generate_draft(ctx), ctx))
+    d = MockClient().generate_draft(ctx)
+    d["customer_feedback"] += " See www.evil.com."
+    assert any("contains a link 'www." in v for v in validate(d, ctx))

@@ -212,7 +212,7 @@ def test_old_two_column_db_still_starts(tmp_path):
 
 
 def test_labelled_phones_rejected_standard_refs_accepted():
-    for txt in ("TEL 0170 1234567", "FAX 030-1234567", "TEL 4917012345678"):
+    for txt in ("TEL 0170 1234567", "FAX 030-1234567", "TEL 4917012345678", "AD 4917012345678"):
         d = seed0()
         d["id"] = "HQ-2024-912"
         d["description"] = txt
