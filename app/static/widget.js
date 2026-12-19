@@ -52,6 +52,7 @@ button.link{background:none;border:0;color:#1f4e79;text-decoration:underline;pad
 .result p{margin:0}
 .result ul{margin:4px 0 0;padding-left:20px}
 .bad{border-color:#b33!important}
+.opt.bad{outline:2px solid #b33;outline-offset:2px;padding:4px 6px}
 `;
 
 // el(tag, attrs|text|null, ...children). Text only, never innerHTML.
@@ -102,12 +103,20 @@ class InquiryWidget extends HTMLElement {
   field(key, label, type, required) {
     const i = el("input", { type, "data-testid": "field-" + key, autocomplete: key === "email" ? "email" : "off" });
     i.value = this.s[key];
-    if (this.bad.has(key)) i.classList.add("bad");
+    if (required) i.setAttribute("aria-required", "true");
+    if (this.bad.has(key)) { i.classList.add("bad"); i.setAttribute("aria-invalid", "true"); }
     i.oninput = () => (this.s[key] = i.value);
     return el("label", { class: "f" }, label + (required ? " *" : ""), i);
   }
 
   render() {
+    const focused = this.root.activeElement && this.root.activeElement.getAttribute("data-testid");
+    this.build();
+    if (focused) { const n = this.root.querySelector(`[data-testid="${focused}"]`); if (n && !n.disabled) n.focus(); }
+    if (this.result) { this.show(this.result); if (this.announce) { this.box.focus(); this.announce = false; } }
+  }
+
+  build() {
     const t = T[this.lang], s = this.s, c = this.cat;
     const form = el("form", { novalidate: "" });
     const toggle = el("button", { type: "button", class: "link", "data-testid": "lang-toggle" }, t.toggle);
@@ -135,7 +144,8 @@ class InquiryWidget extends HTMLElement {
 
     const ta = el("textarea", { "data-testid": "field-description", maxlength: "3000" });
     ta.value = s.description;
-    if (this.bad.has("description")) ta.classList.add("bad");
+    ta.setAttribute("aria-required", "true");
+    if (this.bad.has("description")) { ta.classList.add("bad"); ta.setAttribute("aria-invalid", "true"); }
     const count = el("div", { class: "count" }, `${s.description.length} / 3000`);
     ta.oninput = () => { s.description = ta.value; count.textContent = `${ta.value.length} / 3000`; };
     form.append(el("fieldset", null, el("legend", t.description),
@@ -144,6 +154,8 @@ class InquiryWidget extends HTMLElement {
     const cons = el("input", { type: "checkbox", "data-testid": "field-consent" });
     cons.checked = s.consent;
     cons.onchange = () => (s.consent = cons.checked);
+    cons.setAttribute("aria-required", "true");
+    if (this.bad.has("consent")) cons.setAttribute("aria-invalid", "true");
     form.append(el("label", { class: "opt" + (this.bad.has("consent") ? " bad" : "") }, cons, el("span", t.consent + " *")));
 
     this.hp = el("input", { type: "text", name: "website", tabindex: "-1", autocomplete: "off", "aria-hidden": "true" });
@@ -153,13 +165,12 @@ class InquiryWidget extends HTMLElement {
     btn.disabled = this.sending;
     form.append(el("div", null, btn));
 
-    this.box = el("div", { "data-testid": "result", role: "status" });
+    this.box = el("div", { "data-testid": "result", role: "status", tabindex: "-1" });
     this.box.hidden = true;
     form.append(this.box);
     form.onsubmit = (e) => { e.preventDefault(); this.submit(); };
 
     this.root.replaceChildren(el("style", CSS), form);
-    if (this.result) this.show(this.result);
   }
 
   async submit() {
@@ -176,12 +187,12 @@ class InquiryWidget extends HTMLElement {
       if (r.ok) this.result = { kind: "ok", data: await r.json() };
       else if (r.status === 422) {
         const d = await r.json().catch(() => ({}));
-        const fields = [...new Set((Array.isArray(d.detail) ? d.detail : []).map((x) => x.loc && x.loc[x.loc.length - 1]).filter(Boolean))];
+        const fields = [...new Set((Array.isArray(d.detail) ? d.detail : []).map((x) => ((x.loc || []).filter((p) => typeof p === "string").pop())).filter((f) => f && f !== "body"))];
         this.bad = new Set(fields);
         this.result = { kind: "invalid", data: fields };
       } else this.result = { kind: r.status === 429 ? "rate" : "net" };
     } catch { this.result = { kind: "net" }; }
-    this.sending = false;
+    this.sending = false; this.announce = true;
     this.render();
     this.box.scrollIntoView({ block: "nearest" });
   }

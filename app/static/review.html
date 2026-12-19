@@ -27,7 +27,7 @@ td.n,th.n{text-align:right}
 .bad{padding:8px 12px;background:#f8dcdc;border-left:5px solid #b33}
 h2{font-size:18px;color:var(--navy);margin:24px 0 6px}
 pre{white-space:pre-wrap;background:#fff;border:1px solid var(--line);padding:10px;margin:0}
-#err{color:#b33}
+#msg,.derr{color:#b33}
 </style>
 </head>
 <body>
@@ -37,9 +37,9 @@ pre{white-space:pre-wrap;background:#fff;border:1px solid var(--line);padding:10
   <button id="load">Load inquiries</button>
 </header>
 <main>
-  <p id="err" role="alert"></p>
+  <p id="msg" role="alert"></p>
   <table id="list" hidden>
-    <thead><tr><th class="n">ID</th><th>Time</th><th>Status</th><th>Services</th><th>LLM mode</th><th>Fallback</th></tr></thead>
+    <thead><tr><th class="n">Inquiry</th><th>Time</th><th>Status</th><th>Services</th><th>LLM mode</th><th>Fallback</th></tr></thead>
     <tbody></tbody>
   </table>
   <div id="detail"></div>
@@ -68,14 +68,14 @@ async function api(path) {
 }
 
 async function loadList() {
-  $("err").textContent = "";
+  $("msg").textContent = "";
   sessionStorage.setItem("adminToken", tok.value);
   try {
     const rows = await api("/api/inquiries");
     const body = $("list").tBodies[0];
     body.replaceChildren(...rows.map((q) => {
       const tr = el("tr", { "data-testid": "row-" + q.id },
-        td(q.id, "n"), td(q.created_at),
+        el("td", { class: "n" }, el("button", { type: "button" }, "Open #" + q.id)), td(q.created_at),
         el("td", null, el("span", { class: "badge " + q.status }, q.status)),
         td((q.payload.services || []).join(", ")), td(q.llm_mode), td(q.fallback_used ? "yes" : "no"));
       tr.onclick = () => {
@@ -83,11 +83,12 @@ async function loadList() {
         tr.classList.add("sel");
         showDetail(q.id);
       };
+      tr.querySelector("button").onclick = (e) => { e.stopPropagation(); tr.onclick(); };
       return tr;
     }));
     $("list").hidden = false;
-    if (!rows.length) $("err").textContent = "No inquiries yet.";
-  } catch (e) { $("list").hidden = true; $("err").textContent = e.message; }
+    if (!rows.length) $("msg").textContent = "No inquiries yet.";
+  } catch (e) { $("list").hidden = true; $("msg").textContent = e.message; }
 }
 
 async function showDetail(id) {
@@ -121,7 +122,7 @@ async function showDetail(id) {
     out.push(el("h2", "Customer message sent"), el("pre", dr ? dr.customer_feedback : "(none)"));
     d.replaceChildren(...out);
     d.scrollIntoView();
-  } catch (e) { d.replaceChildren(el("p", { id: "err" }, e.message)); }
+  } catch (e) { d.replaceChildren(el("p", { class: "derr" }, e.message)); }
 }
 
 $("load").onclick = loadList;
