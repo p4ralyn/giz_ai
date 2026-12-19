@@ -6,7 +6,7 @@ Engineering Inquiry Web Tool & Quote Agent. An SME puts an inquiry form on its h
 
 ## 1. Overview
 
-Status: feature-complete prototype. Embeddable widget → FastAPI → rules + retrieval + LLM draft + validator → SQLite, with an engineer review page. 91 tests (unit, API, browser E2E).
+Status: feature-complete prototype. Embeddable widget → FastAPI → rules + retrieval + LLM draft + validator → SQLite, with an engineer review page. 99 tests (unit, API, browser E2E).
 
 Core principle: **the code decides and the LLM only writes**. Code decides scope, missing inputs and arithmetic. The LLM (Google Gemini) writes the summary, the customer feedback and the draft quote. A deterministic validator checks every draft. If the model is unavailable or keeps failing validation, a mock generator with no LLM takes over.
 
@@ -46,12 +46,12 @@ HTTP: the widget sends `POST /api/inquiries` with the `InquiryIn` JSON. `app/mai
 
 Pipeline:
 
-1. **Scope gate.** `is_in_scope`. If out of scope, stop with status `out_of_scope` and no draft.
+1. **Scope gate.** `is_in_scope`. For free text, the check uses the engineering keywords plus every service's keywords, in EN and DE. If out of scope, stop with status `out_of_scope` and no draft.
 2. **Service inference.** For free-text requests with no ticked services, infer services from the catalogue keywords, or else take the top retrieved quote's services. An effective inquiry copy is used from here on.
 3. **Missing inputs.** `missing_inputs(eff)` gives a list of codes.
 4. **Retrieval.** `retrieve(eff, quotes)` gives the precedents.
-5. **Draft and validate.** The client drafts and `validate()` checks it. On violations or an exception, the client gets a second attempt with the violations fed back. Raw exception text is never sent to the model.
-6. **Fallback.** If it still fails, `MockClient` drafts instead, with `fallback_used=True` and a short `fallback_reason`.
+5. **Draft and validate.** The client drafts and `validate()` checks it. If there are violations, the client gets one retry with the violations fed back, each naming the exact label it must quote.
+6. **Fallback.** If the retry still fails, `MockClient` drafts instead, with `fallback_used=True` and a short `fallback_reason`. A client exception (network, timeout, 429/503, malformed JSON) skips the retry and goes straight to the mock, so the customer is never left waiting.
 7. **Result.** `PipelineResult` holds status (`needs_info` if inputs are missing, else `ready_for_review`), missing codes, retrieved ids, draft, final violations, llm_mode, fallback flag and reason, attempts, and effective services.
 
 `customer_message(result, lang)` returns the polite EN/DE decline for out-of-scope requests, and otherwise the draft's `customer_feedback`.
@@ -60,7 +60,7 @@ Pipeline:
 
 **Catalogue (`app/catalog.py`).** Six services: `FEA_STATIC`, `FATIGUE`, `STEEL_EC3`, `PRESSURE_VESSEL`, `MODAL`, `THERMAL`. Each one lists its required inputs, out of seven input types (CAD model, 2D drawings, load cases, material spec, boundary conditions, operating conditions, load spectrum). Rate card (EUR/h): senior engineer 120, engineer 95, documentation 75. Urgency surcharge: standard 0 %, express 20 %, urgent 40 %. `label(code, lang)` returns EN/DE labels for inputs, services and the extra missing items (`pressure_standard`, `project_description`).
 
-**Models (`app/models.py`).** `InquiryIn` is the form payload. It checks the email by regex, requires consent to be true, rejects unknown codes and de-duplicates lists. `website` is a honeypot field. The code `Literal` types are built from the catalogue keys, and a test guards against drift between the two. `AgentDraft` is the JSON contract the LLM must return. It is also passed to Gemini as the response schema.
+**Models (`app/models.py`).** `InquiryIn` is the form payload. It strips whitespace (so a blank name fails), checks the email by regex, requires consent to be true, rejects unknown codes and de-duplicates lists. `website` is a honeypot field. The code `Literal` types are built from the catalogue keys, and a test guards against drift between the two. `AgentDraft` is the JSON contract the LLM must return. It is also passed to Gemini as the response schema.
 
 **API (`app/main.py`).** `create_app(settings=None, client=None)` opens one SQLite connection, loads the quotes once, and picks the LLM client once at startup.
 
@@ -78,7 +78,7 @@ Pipeline:
 
 **Embedding on the SME homepage.** Either `<script src="https://HOST/widget.js" defer></script><inquiry-widget api-base="https://HOST"></inquiry-widget>`, or `<iframe src="https://HOST/embed">`. Allowed origins come from `CORS_ORIGINS`. No `X-Frame-Options` header is set, so the iframe embed keeps working.
 
-**Review page (`app/static/review.html`).** Lists inquiries with status, LLM mode and the fallback flag. Each detail view shows:
+**Review page (`app/static/review.html`).** Lists inquiries with status, the effective (inferred) services, LLM mode and the fallback flag. Each detail view shows:
 - the internal summary
 - missing inputs
 - retrieved precedents
@@ -87,13 +87,13 @@ Pipeline:
 - the checklist
 - the validator result
 - the fallback reason
-- the exact message sent to the customer
+- the exact message sent to the customer, which is stored with the result (including decline texts)
 
-**Rules (`app/rules.py`).** `is_in_scope(inq)` returns true when any service is ticked. Otherwise the description must contain an engineering keyword and no out-of-scope keyword. Matching is whole-word for keywords of 3 characters or fewer and word-prefix for longer ones, in EN and DE. `missing_inputs(inq)` returns codes in catalogue order: required inputs not ticked, then `pressure_standard` (pressure vessel without EN 13445 / AD 2000 / ASME VIII), then `project_description` (under 30 characters).
+**Rules (`app/rules.py`).** `is_in_scope(inq)` returns true when any service is ticked. Otherwise the description must contain an engineering keyword and no out-of-scope keyword. The engineering check uses `ENGINEERING_KEYWORDS` plus all service keywords, so German free text such as "Lebensdauerberechnung…" is in scope. Matching is whole-word for keywords of 3 characters or fewer and word-prefix for longer ones, in EN and DE. `missing_inputs(inq)` returns codes in catalogue order: required inputs not ticked, then `pressure_standard` (pressure vessel without EN 13445 / AD 2000 / ASME VIII), then `project_description` (under 30 characters).
 
 **LLM clients (`app/llm/`).** Both clients expose `name` and `generate_draft(ctx: DraftContext) -> dict`.
 - **`MockClient`.** For each service it copies line items from the first retrieved quote containing that service, at card rates, citing that quote, with the urgency surcharge applied. It writes the summary and the EN/DE feedback (missing labels verbatim, never money) from templates.
-- **`GeminiClient`.** Calls `google-genai` `generate_content` with `response_mime_type=application/json` and `response_json_schema=AgentDraft`, with a 30 s timeout. The prompt contains the role, language rules, the rate card (for line items only), the retrieved quotes without amounts, the citation and coverage rules, the validator rules in plain words, the missing labels, and previous violations. Customer text goes inside an escaped `<customer_inquiry>` data block. `get_client(settings)` selects mock, gemini or auto (Gemini if `GEMINI_API_KEY` is set).
+- **`GeminiClient`.** Calls `google-genai` `generate_content` with `response_mime_type=application/json` and `response_json_schema=AgentDraft`, with a 30 s timeout. The prompt contains the role, language rules, the rate card (for line items only), the retrieved quotes without amounts, the citation and coverage rules, the validator rules in plain words, the missing labels, and previous violations. Customer text goes inside an escaped `<customer_inquiry>` data block. The prompt also says to greet the customer by full name without guessing gender or adding titles, and not to claim that files were reviewed. `get_client(settings)` selects mock, gemini or auto (Gemini if `GEMINI_API_KEY` is set).
 
 **Retrieval (`app/retrieval.py`).** `retrieve(inq, quotes, k=3)` first takes the best-matching quote for each requested service, so every service has a precedent. It then fills up to `max(k, len(services))` by TF-IDF cosine over title, description, services and standards, with ties broken by quote id.
 
@@ -105,7 +105,7 @@ Pipeline:
 5. Exact service coverage
 6. Hours plausibility: 0.5–80 h per line, and the total within [0.7×min, 1.3×max] of the retrieved precedents per service
 7. The checklist contains a review step
-8. Customer text has no price, currency or HQ- id, and names every missing input
+8. Customer text is non-empty, has no price, currency or HQ- id, and names every missing input. Bare numbers are deliberately not flagged, because labels such as "AD 2000" must appear.
 9. No email or phone in the internal summary. ISO dates are not treated as phone numbers.
 
 ## 5. Data
@@ -142,6 +142,8 @@ Playwright needs one-time setup: `uv run playwright install chromium`.
 
 ## 8. Configuration & running
 
-Environment variables (see `.env.example`): `LLM_MODE` (auto|gemini|mock), `GEMINI_API_KEY`, `GEMINI_MODEL` (default `gemini-3.8-flash`), `ADMIN_TOKEN`, `DB_PATH`, `CORS_ORIGINS`, `RATE_LIMIT_PER_MIN`. Setup: `uv sync`. `.env` in the repo root is read at startup; real environment variables win.
+Environment variables (see `.env.example`): `LLM_MODE` (auto|gemini|mock), `GEMINI_API_KEY`, `GEMINI_MODEL` (default `gemini-3.5-flash-lite`), `ADMIN_TOKEN`, `DB_PATH`, `CORS_ORIGINS`, `RATE_LIMIT_PER_MIN`. Setup: `uv sync`. `.env` in the repo root is read at startup; real environment variables win.
 
 Run: `uv run uvicorn app.main:app --reload`, then open `http://127.0.0.1:8000/demo` (form) and `/review` (engineer view, token = `ADMIN_TOKEN`). With no `GEMINI_API_KEY` the app runs fully offline in mock mode.
+
+Model choice: the default is `gemini-3.5-flash-lite`. It is stable and on the free tier. In live tests it took about 2.5 s per inquiry and its drafts passed the validator on the first attempt. Larger flash models were overloaded on the free tier (503 or 504 errors after 26–60 s) and would have fallen back to the mock.
