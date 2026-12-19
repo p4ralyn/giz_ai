@@ -153,6 +153,7 @@ def test_build_prompt_contents(make_inquiry, quotes):
     assert "rate: line 1 role engineer rate 1 != 95" in p
     assert "never mention money, rates, currency or quote ids in customer_feedback" in p
     assert "secret.person@example.com" not in p
+    assert "never guess gender" in p and "(none)" not in p
 
 
 def test_build_prompt_escapes_tag_breakout(make_inquiry, quotes):
