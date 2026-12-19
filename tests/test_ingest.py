@@ -222,3 +222,11 @@ def test_labelled_phones_rejected_standard_refs_accepted():
         d["id"] = "HQ-2024-912"
         d["description"] = txt
         assert len(ingest.from_json(json.dumps([d]))[0]) == 1, txt
+
+
+def test_link_in_free_text_rejected():
+    d = seed0()
+    d["id"] = "HQ-2024-907"
+    d["lessons"] = ["See www.example-tools.com"]
+    q, e = ingest.from_json(json.dumps([d]))
+    assert q == [] and "link" in e[0]["error"]

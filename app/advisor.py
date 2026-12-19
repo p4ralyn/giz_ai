@@ -6,11 +6,12 @@ from itertools import zip_longest
 from app.catalog import label
 from app.retrieval import retrieve
 from app.rules import infer_services
+from app.validator import _URL
 
 _GENERIC = ("review", "report", "meeting", "kick-off", "admin")
 _CUR = r"(?:[€$£]|eur(?:os?)?\b|usd\b|chf\b|gbp\b|dollars?\b)"
 _NUM = r"(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|hundred)"
-_UNSAFE = [re.compile(p, re.I) for p in (
+_UNSAFE = [_URL] + [re.compile(p, re.I) for p in (
     rf"\d\s*{_CUR}", rf"{_CUR}\s*\d", rf"\b{_NUM}\s+{_CUR}", r"\d+\s*k\b", r"HQ-\d",
     r"[\w.+-]+@[\w-]+\.\w+", r"\+?\d[\d\s/().-]{6,}\d", rf"(?:\d|\b{_NUM})[\s-]*(?:h|hrs?|hours?)\b",
 )]

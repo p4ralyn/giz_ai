@@ -73,3 +73,7 @@ def test_route(api):
 
 def test_no_services_and_empty_description_gives_nothing(quotes):
     assert suggest(IntakeDraft(), quotes) == []
+
+
+def test_link_unsafe():
+    assert not safe("Visit https://x.io", [])
