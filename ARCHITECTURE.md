@@ -6,7 +6,7 @@ Engineering Inquiry Web Tool & Quote Agent. An SME puts an inquiry form on its h
 
 ## 1. Overview
 
-Status: foundation in place (config, domain catalogue, data models). Pipeline, API and widget are in progress.
+Status: core logic in place (catalogue, models, historical quotes + retrieval, scope/missing-input rules, validator). Agent pipeline, API and widget in progress.
 
 Core principle: **the code decides and the LLM only writes**. Code decides scope, missing inputs and arithmetic. The LLM (Google Gemini) writes the summary, the customer feedback and the draft quote. A deterministic validator checks every draft. If the model is unavailable or keeps failing validation, a mock generator with no LLM takes over.
 
@@ -23,6 +23,11 @@ Core principle: **the code decides and the LLM only writes**. Code decides scope
 | `app/config.py` | `Settings` (frozen dataclass) + `load_settings()` from env |
 | `app/catalog.py` | Single source of truth for the domain: services, inputs, standards, deliverables, rates, surcharges, keyword lists, EN/DE labels |
 | `app/models.py` | Pydantic models: `InquiryIn`, `AgentDraft` (`Quote`, `LineItem`, `ChecklistItem`), `InquiryResponse`; `DraftContext` dataclass |
+| `app/db.py` | SQLite access: schema, seeding from JSON, inquiry save/get/list |
+| `app/retrieval.py` | TF-IDF retrieval of similar historical quotes |
+| `app/rules.py` | Deterministic scope gate and missing-input check |
+| `app/validator.py` | Deterministic validator for AI-drafted quotes (9 rules) |
+| `data/historical_quotes.json` | 15 synthetic, anonymised historical quotes (seed data) |
 | `tests/` | pytest suite; `conftest.py` provides `make_inquiry()` factory |
 
 ## 3. Request flow
@@ -35,9 +40,24 @@ _Not implemented yet._
 
 **Models (`app/models.py`).** `InquiryIn` is the form payload. It checks the email by regex, requires consent to be true, rejects unknown codes and de-duplicates lists. `website` is a honeypot field. The code `Literal` types are built from the catalogue keys, and a test guards against drift between the two. `AgentDraft` is the JSON contract the LLM must return. It is also passed to Gemini as the response schema.
 
+**Rules (`app/rules.py`).** `is_in_scope(inq)` returns true when any service is ticked. Otherwise the description must contain an engineering keyword and no out-of-scope keyword. Matching is whole-word for keywords of 3 characters or fewer and word-prefix for longer ones, in EN and DE. `missing_inputs(inq)` returns codes in catalogue order: required inputs not ticked, then `pressure_standard` (pressure vessel without EN 13445 / AD 2000 / ASME VIII), then `project_description` (under 30 characters).
+
+**Retrieval (`app/retrieval.py`).** `retrieve(inq, quotes, k=3)` first takes the best-matching quote for each requested service, so every service has a precedent. It then fills up to `max(k, len(services))` by TF-IDF cosine over title, description, services and standards, with ties broken by quote id.
+
+**Validator (`app/validator.py`).** `validate(draft, inq, retrieved, missing) -> list[str]` returns tagged violations; an empty list means valid. Rules:
+1. Schema
+2. Rate card
+3. Arithmetic, surcharge and currency
+4. Every line cites a retrieved quote
+5. Exact service coverage
+6. Hours plausibility: 0.5–80 h per line, and the total within [0.7×min, 1.3×max] of the retrieved precedents per service
+7. The checklist contains a review step
+8. Customer text has no price, currency or HQ- id, and names every missing input
+9. No email or phone in the internal summary. ISO dates are not treated as phone numbers.
+
 ## 5. Data
 
-_Not implemented yet._
+SQLite (`DB_PATH`, `:memory:` in tests). Table `historical_quotes(id, data JSON)` is seeded from `data/historical_quotes.json` when empty. Table `inquiries(id, created_at, payload JSON, status, result JSON, llm_mode, fallback_used)` stores each submission with its full pipeline result. The 15 quotes (`HQ-2025-001`…`015`) cover all six services, at least twice each, and include 3 multi-service jobs. Sectors are anonymised, every line item is tagged with a service and role, and `total_eur = Σ hours×rate × (1+surcharge)`.
 
 ## 6. Guardrails
 
@@ -45,7 +65,11 @@ _Not implemented yet._
 
 ## 7. Tests
 
-Run `uv run pytest -q`. `tests/test_models.py` covers payload validation, catalogue consistency and the German labels.
+Run `uv run pytest -q`. Run `uv run pytest -q` (all offline).
+- `test_models.py`: payload validation and catalogue drift
+- `test_retrieval.py`: seed data integrity, retrieval ranking and coverage, DB round-trip
+- `test_rules.py`: scope and missing-input cases
+- `test_validator.py`: one test per rule, plus false-positive guards
 
 ## 8. Configuration & running
 
