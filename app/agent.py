@@ -1,8 +1,8 @@
 """Pipeline: scope -> infer -> missing -> retrieve -> draft (retry, mock fallback) -> validate."""
 import logging
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 
-from app.catalog import SERVICES
+from app.catalog import SERVICES, label
 from app.config import Settings
 from app.llm.gemini import GeminiClient
 from app.llm.mock import MockClient
@@ -14,7 +14,7 @@ from app.validator import validate
 log = logging.getLogger(__name__)
 
 
-@dataclass
+@dataclass(kw_only=True)
 class PipelineResult:
     status: str
     missing: list[str]
@@ -26,6 +26,11 @@ class PipelineResult:
     fallback_reason: str | None
     attempts: int
     services: list[str] = field(default_factory=list)
+    customer_message: str = ""
+    missing_labels: list[str] = field(default_factory=list)
+
+    def record(self) -> dict:
+        return asdict(self)
 
 
 def get_client(s: Settings):
@@ -33,7 +38,7 @@ def get_client(s: Settings):
         return MockClient()
     if not s.gemini_api_key:
         raise ValueError("GEMINI_API_KEY required when LLM_MODE=gemini")
-    return GeminiClient(s.gemini_api_key, s.gemini_model)
+    return GeminiClient(s.gemini_api_key, s.gemini_model, max_concurrent=s.llm_max_concurrent, daily_limit=s.llm_daily_limit)
 
 
 def _infer_services(inq: InquiryIn, quotes: list[dict]) -> list[str]:
@@ -44,7 +49,10 @@ def _infer_services(inq: InquiryIn, quotes: list[dict]) -> list[str]:
 
 def run_pipeline(inq: InquiryIn, quotes: list[dict], client) -> PipelineResult:
     if not is_in_scope(inq):
-        return PipelineResult("out_of_scope", [], [], None, [], client.name, False, None, 0)
+        return PipelineResult(
+            status="out_of_scope", missing=[], retrieved_ids=[], draft=None, violations=[], llm_mode=client.name,
+            fallback_used=False, fallback_reason=None, attempts=0, customer_message=_DECLINE[inq.language],
+        )
     eff = inq if inq.services else inq.model_copy(update={"services": _infer_services(inq, quotes)})
     missing = missing_inputs(eff)
     retrieved = retrieve(eff, quotes) if quotes else []
@@ -70,8 +78,10 @@ def run_pipeline(inq: InquiryIn, quotes: list[dict], client) -> PipelineResult:
             reason += "; draft still invalid — engineer must prepare quote manually"
             log.warning("mock fallback draft still invalid: %s", viol[0])
     return PipelineResult(
-        "needs_info" if missing else "ready_for_review", missing, [r["id"] for r in retrieved],
-        draft, viol, client.name, fallback, reason if fallback else None, attempts, eff.services,
+        status="needs_info" if missing else "ready_for_review", missing=missing, retrieved_ids=[r["id"] for r in retrieved],
+        draft=draft, violations=viol, llm_mode=client.name, fallback_used=fallback, fallback_reason=reason if fallback else None,
+        attempts=attempts, services=eff.services, customer_message=draft["customer_feedback"],
+        missing_labels=[label(c, inq.language) for c in missing],
     )
 
 
@@ -81,7 +91,11 @@ _DECLINE = {
 }
 
 
-def customer_message(result: PipelineResult, lang: str) -> str:
-    if result.status == "out_of_scope":
-        return _DECLINE[lang]
-    return result.draft["customer_feedback"]
+_THANKS = {
+    "en": "Thank you for your inquiry. We will get back to you shortly.",
+    "de": "Vielen Dank für Ihre Anfrage. Wir melden uns in Kürze bei Ihnen.",
+}
+
+
+def thanks_message(lang: str) -> str:
+    return _THANKS[lang]

@@ -67,7 +67,7 @@ def test_honeypot_not_stored(api):
 
 
 def test_rate_limit_429(tmp_path):
-    c = TestClient(create_app(Settings(llm_mode="mock", db_path=str(tmp_path / "r.db"), rate_limit_per_min=2)))
+    c = TestClient(create_app(Settings(llm_mode="mock", db_path=str(tmp_path / "r.db"), rate_limit_per_min=2, admin_token="demo-admin")))
     codes = [c.post("/api/inquiries", json=body()).status_code for _ in range(3)]
     assert codes == [200, 200, 429]
     assert c.post("/api/inquiries", json=body()).json() == {"detail": "Too many requests"}
@@ -90,7 +90,7 @@ def test_admin_bruteforce_429(api):
 
 
 def test_honeypot_rate_limited(tmp_path):
-    c = TestClient(create_app(Settings(llm_mode="mock", db_path=str(tmp_path / "h.db"), rate_limit_per_min=2)))
+    c = TestClient(create_app(Settings(llm_mode="mock", db_path=str(tmp_path / "h.db"), rate_limit_per_min=2, admin_token="demo-admin")))
     codes = [c.post("/api/inquiries", json=body(website="spam")).status_code for _ in range(3)]
     assert codes == [200, 200, 429]
 
@@ -110,9 +110,11 @@ def test_review_not_frameable_embed_is(api):
     assert "content-security-policy" not in api.get("/embed").headers
 
 
-def test_default_admin_token_warns(tmp_path, caplog):
-    create_app(Settings(llm_mode="mock", db_path=str(tmp_path / "w.db")))
-    assert "ADMIN_TOKEN" in caplog.text
+def test_admin_token_generated_when_unset(tmp_path, caplog):
+    app = create_app(Settings(llm_mode="mock", db_path=str(tmp_path / "w.db"), admin_token=""))
+    tok = app.state.settings.admin_token
+    assert tok and tok in caplog.text
+    assert TestClient(app).get("/api/inquiries", headers={"X-Admin-Token": tok}).status_code == 200
 
 
 def test_admin_detail_has_validated_quote(api):
