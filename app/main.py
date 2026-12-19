@@ -43,7 +43,11 @@ class SizeGuard:
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
-        code, cap = None, BODY_CAPS.get(scope["path"], MAX_BODY)
+        code, cap = None, MAX_BODY
+        if scope["path"] in BODY_CAPS:  # big cap only for authenticated admin imports; drawing upload is public
+            tok = dict(scope["headers"]).get(b"x-admin-token", b"")
+            if scope["path"] != "/api/admin/quotes/import" or secrets.compare_digest(tok, scope["app"].state.settings.admin_token.encode()):
+                cap = BODY_CAPS[scope["path"]]
         try:
             cl = dict(scope["headers"]).get(b"content-length")
             if cl is not None and int(cl) > cap:
@@ -125,7 +129,7 @@ def create_app(settings: Settings | None = None, client=None) -> FastAPI:
             hits[key].append(time.monotonic())
             raise HTTPException(401, "Unauthorized")
 
-    app.state.throttle = throttle
+    app.state.throttle, app.state.admin = throttle, admin
     for r in (intake.router, advisor.router, ingest.router):
         app.include_router(r)
 

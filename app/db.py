@@ -58,3 +58,9 @@ def get_inquiry(conn, id: int) -> dict | None:
 
 def list_inquiries(conn) -> list[dict]:
     return [_row(r) for r in conn.execute("SELECT * FROM inquiries ORDER BY id DESC")]
+
+
+def add_quotes(conn: sqlite3.Connection, quotes: list[dict]) -> int:
+    conn.executemany("INSERT OR REPLACE INTO historical_quotes (id, data) VALUES (?, ?)", [(q["id"], json.dumps(q)) for q in quotes])
+    conn.commit()
+    return len(quotes)

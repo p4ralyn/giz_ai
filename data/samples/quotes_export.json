@@ -1,0 +1,98 @@
+[
+ {
+  "id": "HQ-2024-104",
+  "client_sector": "packaging machinery",
+  "services": [
+   "FATIGUE"
+  ],
+  "standards": [
+   "FKM"
+  ],
+  "title": "FKM fatigue check of a cam shaft bracket",
+  "description": "Fatigue assessment of a cast bracket under a repeated cam load spectrum.",
+  "urgency": "standard",
+  "duration_weeks": 4,
+  "outcome": "won",
+  "lessons": [
+   "Load spectrum needed two clarification rounds"
+  ],
+  "line_items": [
+   {
+    "task": "Model and mesh",
+    "service": "FATIGUE",
+    "role": "engineer",
+    "hours": 12,
+    "rate": 95,
+    "actual_hours": 15
+   },
+   {
+    "task": "Fatigue evaluation",
+    "service": "FATIGUE",
+    "role": "engineer",
+    "hours": 16,
+    "rate": 95,
+    "actual_hours": 21
+   },
+   {
+    "task": "Review",
+    "service": "FATIGUE",
+    "role": "senior_engineer",
+    "hours": 6,
+    "rate": 120,
+    "actual_hours": 7
+   },
+   {
+    "task": "Report",
+    "service": "FATIGUE",
+    "role": "documentation",
+    "hours": 6,
+    "rate": 75,
+    "actual_hours": 7
+   }
+  ],
+  "total_eur": 3830.0
+ },
+ {
+  "id": "HQ-2024-105",
+  "client_sector": "building services",
+  "services": [
+   "STEEL_EC3"
+  ],
+  "standards": [
+   "EC3"
+  ],
+  "title": "Eurocode 3 check of a rooftop plant frame",
+  "description": "Member and connection verification of a steel support frame for rooftop equipment.",
+  "urgency": "urgent",
+  "duration_weeks": 1,
+  "outcome": "won",
+  "lessons": [],
+  "line_items": [
+   {
+    "task": "Frame model",
+    "service": "STEEL_EC3",
+    "role": "engineer",
+    "hours": 8,
+    "rate": 95,
+    "actual_hours": 8
+   },
+   {
+    "task": "Member checks",
+    "service": "STEEL_EC3",
+    "role": "senior_engineer",
+    "hours": 6,
+    "rate": 120,
+    "actual_hours": 6
+   },
+   {
+    "task": "Report",
+    "service": "STEEL_EC3",
+    "role": "documentation",
+    "hours": 4,
+    "rate": 75,
+    "actual_hours": 4
+   }
+  ],
+  "total_eur": 2492.0
+ }
+]
