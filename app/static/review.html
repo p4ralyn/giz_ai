@@ -28,6 +28,23 @@ td.n,th.n{text-align:right}
 h2{font-size:18px;color:var(--navy);margin:24px 0 6px}
 pre{white-space:pre-wrap;background:#fff;border:1px solid var(--line);padding:10px;margin:0}
 #msg,.derr{color:#b33}
+.risk{margin:12px 0;padding:8px 12px;background:#fff4e0;border-left:5px solid #d08a00}
+.rd-INCOMPLETE{background:#f8dcdc}.rd-BUDGETARY_READY{background:#fbeccb}.rd-FIXED_QUOTE_READY{background:#d8efd8}
+.pol{font-size:12px;font-weight:600;color:#6b4700;background:#fbeccb;border-radius:8px;padding:0 6px;margin-left:6px}
+button.print{background:var(--navy);color:#fff;border-color:var(--navy);font-weight:600;margin-top:12px}
+#print{display:none}
+@media print{
+  body{background:#fff;font:12pt/1.4 Georgia,serif}
+  body>header,body>main{display:none!important}
+  #print{display:block}
+  #print h1{font-size:18pt;margin:0}
+  #print .co{border-bottom:2px solid #000;padding-bottom:6px;margin-bottom:12px}
+  #print table{border:0}
+  #print th,#print td{border-bottom:1px solid #999;background:none}
+  #print .draft{background:none;border:2px solid #000;color:#000}
+  #print .sig{margin-top:40px;display:flex;gap:40px}
+  #print .sig div{flex:1;border-top:1px solid #000;padding-top:4px;font-size:10pt}
+}
 </style>
 </head>
 <body>
@@ -44,6 +61,7 @@ pre{white-space:pre-wrap;background:#fff;border:1px solid var(--line);padding:10
   </table>
   <div id="detail"></div>
 </main>
+<div id="print" aria-hidden="true"></div>
 <script>
 const $ = (id) => document.getElementById(id);
 const tok = $("token");
@@ -91,6 +109,25 @@ async function loadList() {
   } catch (e) { $("list").hidden = true; $("msg").textContent = e.message; }
 }
 
+function buildPrint(q, dr, r, p) {
+  const qt = dr.quote, pr = $("print");
+  const rows = qt.line_items.map((li) => el("tr", null, td(li.task), td(li.hours, "n"), td(li.rate, "n"), td(eur(li.amount), "n")));
+  pr.replaceChildren(
+    el("div", { class: "co" }, el("h1", "Beispiel Berechnungstechnik GmbH"), el("div", "Fictional demo company. Engineering quotation")),
+    el("p", null, `Inquiry ref: #${q.id}   Date: ${new Date().toISOString().slice(0, 10)}`),
+    el("table", null, el("thead", null, el("tr", null, el("th", "Task"), ...["Hours", "Rate", "Amount"].map((h) => el("th", { class: "n" }, h)))),
+      el("tbody", null, ...rows,
+        el("tr", null, el("td", { colspan: "3" }, "Subtotal"), td(eur(qt.subtotal), "n")),
+        el("tr", null, el("td", { colspan: "3" }, `Urgency surcharge ${Math.round(qt.urgency_surcharge_pct * 100)}%`), td(eur(qt.total - qt.subtotal), "n")),
+        el("tr", null, el("th", { colspan: "3" }, "Total (EUR)"), el("th", { class: "n" }, eur(qt.total))))),
+    el("h2", "Assumptions"), list(qt.assumptions),
+    ...(r.two_phase ? [el("p", "Two-phase offer: a feasibility phase first, then the full calculation.")] : []),
+    ...((p.extra_scope || []).length ? [el("h2", "Additional scope requested"), list(p.extra_scope)] : []),
+    el("h2", "Exclusions"), list(qt.exclusions),
+    el("div", { class: "draft" }, "Draft \u2014 requires engineer approval"),
+    el("div", { class: "sig" }, el("div", "Engineer approval (name, signature)"), el("div", "Date")));
+}
+
 async function showDetail(id) {
   const d = $("detail");
   try {
@@ -98,6 +135,9 @@ async function showDetail(id) {
     const r = q.result || {}, dr = r.draft, p = q.payload;
     const out = [el("h2", `Inquiry ${q.id}: ${p.name}, ${p.company || "no company"} (${p.email})`),
       el("h2", "Request"), el("pre", p.description)];
+    out.push(el("p", null, el("span", { class: "badge rd-" + (r.readiness || "") , "data-testid": "readiness" }, "Readiness: " + (r.readiness || "n/a")),
+      r.two_phase ? el("span", { class: "badge", "data-testid": "two-phase" }, " Two-phase offer: feasibility first, then full calculation") : ""));
+    if ((r.risk_flags || []).length) out.push(el("div", { class: "risk", "data-testid": "risk" }, el("strong", "Internal risk"), list(r.risk_flags)));
     out.push(el("h2", "Missing inputs"), (r.missing_labels || r.missing || []).length ? list(r.missing_labels || r.missing) : el("p", "None."));
     out.push(el("h2", "Retrieved quote IDs"), el("p", (r.retrieved_ids || []).join(", ") || "None."));
     if (dr) {
@@ -107,13 +147,17 @@ async function showDetail(id) {
       const t = el("table", null,
         el("thead", null, el("tr", null, ...["Task", "Service", "Role", "Hours", "Rate", "Amount"].map((h, i) => el("th", i > 2 ? { class: "n" } : null, h)))),
         el("tbody", null, ...qt.line_items.map((li) => el("tr", null,
-          td(li.task), td(li.service), td(li.role), td(li.hours, "n"), td(li.rate, "n"), td(eur(li.amount), "n")))));
+          el("td", null, li.task, (li.source_quote_ids || []).includes("POLICY") ? el("span", { class: "pol", "data-testid": "policy-line" }, "policy adjustment") : ""), td(li.service), td(li.role), td(li.hours, "n"), td(li.rate, "n"), td(eur(li.amount), "n")))));
       t.tBodies[0].append(
         el("tr", null, el("td", { colspan: "5" }, "Subtotal"), td(eur(qt.subtotal), "n")),
         el("tr", null, el("td", { colspan: "5" }, `Urgency surcharge ${Math.round(qt.urgency_surcharge_pct * 100)}%`), td(eur(qt.total - qt.subtotal), "n")),
         el("tr", null, el("th", { colspan: "5" }, "Total (EUR)"), el("th", { class: "n" }, eur(qt.total))));
       out.push(t);
       out.push(el("h2", "Assumptions"), list(qt.assumptions), el("h2", "Exclusions"), list(qt.exclusions));
+      if ((p.extra_scope || []).length) out.push(el("h2", "Extra scope requested"), list(p.extra_scope));
+      const pb = el("button", { type: "button", class: "print", "data-testid": "print-quote" }, "Print quote");
+      pb.onclick = () => { buildPrint(q, dr, r, p); window.print(); };
+      out.push(pb);
       out.push(el("h2", "Engineer checklist"), list(dr.checklist.map((c) => `${c.step} (${c.role})`)));
     } else out.push(el("p", "No draft (request declined or out of scope)."));
     const v = r.violations || [];
