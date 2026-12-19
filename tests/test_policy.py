@@ -1,6 +1,7 @@
 import pytest
 
 from app import policy
+from app.intake import assess
 from app.llm.gemini import build_prompt
 from app.models import DraftContext
 from app.validator import validate
@@ -36,7 +37,7 @@ def _draft(hours):
 
 def test_prompt_matches_validator_band(make_inquiry):
     inq = make_inquiry(services=["FEA_STATIC"])
-    assert policy.prompt_rules(inq.urgency) in build_prompt(DraftContext(inq, R, []))
+    assert policy.prompt_rules(inq.urgency) in build_prompt(DraftContext(inq, R, assess(inq)))
     hi = 30
-    assert not validate(_draft(policy.BAND[1] * 0.99 * hi), inq, R, [])
-    assert any("plausible band" in v for v in validate(_draft(policy.BAND[1] * 1.01 * hi), inq, R, []))
+    assert not validate(_draft(policy.BAND[1] * 0.99 * hi), DraftContext(inq, R, assess(inq)))
+    assert any("plausible band" in v for v in validate(_draft(policy.BAND[1] * 1.01 * hi), DraftContext(inq, R, assess(inq))))

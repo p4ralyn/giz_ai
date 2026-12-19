@@ -23,11 +23,13 @@ def test_consent_strict(make_inquiry):
 
 
 def test_nan_total_fails_validation(make_inquiry):
+    from app.intake import assess
+    from app.models import DraftContext
     from app.validator import validate
 
     d = {"internal_summary": "s", "customer_feedback": "f", "checklist": [],
          "quote": {"line_items": [], "subtotal": 0.0, "urgency_surcharge_pct": 0.0, "total": float("nan")}}
-    assert validate(d, make_inquiry(), [], [])[0].startswith("schema:")
+    assert validate(d, DraftContext(make_inquiry(), [], assess(make_inquiry())))[0].startswith("schema:")
 
 
 def test_bad_email_rejected(make_inquiry):

@@ -64,7 +64,7 @@ def _apply_policy(draft: dict, inq: InquiryIn, intake) -> dict:
     draft = copy.deepcopy(draft)
     try:
         q = draft["quote"]
-        items = [li for li in q["line_items"] if "POLICY" not in (li.get("source_quote_ids") or [])] + policy.adjustments(inq, intake)
+        items = [li for li in q["line_items"] if "POLICY" not in (li.get("source_quote_ids") or [])] + policy.adjustments(inq)
         sub, pct, total = policy.totals([li["amount"] for li in items], inq.urgency)
         q.update(line_items=items, subtotal=sub, urgency_surcharge_pct=pct, total=total)
         extra = [*intake.assumptions, *([_TWO_PHASE_NOTE] if intake.two_phase else [])]
@@ -90,20 +90,22 @@ def run_pipeline(inq: InquiryIn, quotes: list[dict], client) -> PipelineResult:
     draft, attempts, reason, fallback = None, 0, "", False
     for _ in range(1 if isinstance(client, MockClient) else 2):  # mock is deterministic: no retry
         attempts += 1
+        ctx = DraftContext(eff, retrieved, intake, viol)
         try:
-            draft = _apply_policy(client.generate_draft(DraftContext(eff, retrieved, missing, viol)), eff, intake)
+            draft = _apply_policy(client.generate_draft(ctx), eff, intake)
         except Exception as e:  # client error/timeout/429: no retry, straight to mock
             reason = f"{client.name} error: {str(e) or type(e).__name__}"[:200]
             fallback = True
             break
-        viol = validate(draft, eff, retrieved, missing)
+        viol = validate(draft, ctx)
         if not viol:
             break
         reason = f"validation failed twice: {viol[0]}"
     fallback = fallback or bool(viol)
     if fallback:
-        draft = _apply_policy(MockClient().generate_draft(DraftContext(eff, retrieved, missing)), eff, intake)
-        viol = validate(draft, eff, retrieved, missing)
+        ctx = DraftContext(eff, retrieved, intake)
+        draft = _apply_policy(MockClient().generate_draft(ctx), eff, intake)
+        viol = validate(draft, ctx)
         if viol:
             reason += "; draft still invalid — engineer must prepare quote manually"
             log.warning("mock fallback draft still invalid: %s", viol[0])

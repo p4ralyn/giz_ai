@@ -2,7 +2,6 @@
 import re
 
 from app.catalog import ENGINEERING_KEYWORDS, OUT_OF_SCOPE_KEYWORDS, SERVICES
-from app.intake import assess
 from app.models import InquiryIn
 
 
@@ -22,7 +21,3 @@ def is_in_scope(inq: InquiryIn) -> bool:
     if inq.services:
         return True
     return _has(inq.description, _KEYWORDS) and not _has(inq.description, OUT_OF_SCOPE_KEYWORDS)
-
-
-def missing_inputs(inq: InquiryIn) -> list[str]:
-    return assess(inq).missing

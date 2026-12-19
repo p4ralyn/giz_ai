@@ -15,8 +15,8 @@ def _esc(text: str) -> str:
 def build_prompt(ctx: DraftContext) -> str:
     inq = ctx.inquiry
     quotes = [{k: q[k] for k in ("id", "services", "title", "line_items")} for q in ctx.retrieved]
-    if ctx.missing:
-        missing = "It MUST ask for each of these missing items, quoting each label verbatim:\n" + "\n".join(f"- {label(c)}" for c in ctx.missing)
+    if ctx.intake.missing:
+        missing = "It MUST ask for each of these missing items, quoting each label verbatim:\n" + "\n".join(f"- {label(c)}" for c in ctx.intake.missing)
     else:
         missing = "Nothing is missing: do not mention missing items; say an engineer will review the request and send an offer."
     prev = ""

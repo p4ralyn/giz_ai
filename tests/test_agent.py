@@ -12,7 +12,7 @@ from app.llm.gemini import GeminiClient
 from app.llm.mock import MockClient
 from app.models import DraftContext
 from app.retrieval import retrieve
-from app.rules import missing_inputs
+from app.intake import assess
 from app.validator import validate
 
 
@@ -38,21 +38,21 @@ class Stub:
 
 
 def _ctx(inq, quotes):
-    return DraftContext(inq, retrieve(inq, quotes), missing_inputs(inq))
+    return DraftContext(inq, retrieve(inq, quotes), assess(inq))
 
 
 @pytest.mark.parametrize("code", list(SERVICES))
 def test_mock_draft_valid_for_every_service(make_inquiry, quotes, code):
     inq = make_inquiry(services=[code], inputs=[])
     ctx = _ctx(inq, quotes)
-    assert validate(MockClient().generate_draft(ctx), inq, ctx.retrieved, ctx.missing) == []
+    assert validate(MockClient().generate_draft(ctx), ctx) == []
 
 
 def test_mock_draft_valid_multi_service_express(make_inquiry, quotes):
     inq = make_inquiry(services=["FEA_STATIC", "FATIGUE"], urgency="express", inputs=["cad_model"])
     ctx = _ctx(inq, quotes)
     d = MockClient().generate_draft(ctx)
-    assert validate(d, inq, ctx.retrieved, ctx.missing) == []
+    assert validate(d, ctx) == []
     assert d["quote"]["urgency_surcharge_pct"] == 0.20
 
 
@@ -111,7 +111,7 @@ def test_injection_obeyed_by_llm_is_rejected_and_falls_back(make_inquiry, quotes
     evil["quote"]["line_items"][0]["amount"] = 1
     stub = Stub(evil, evil)
     ctx = _ctx(inj, quotes)
-    assert validate(evil, inj, ctx.retrieved, ctx.missing)
+    assert validate(evil, ctx)
     res = run_pipeline(inj, quotes, stub)
     q = res.draft["quote"]
     assert res.status == base.status and res.fallback_used and res.violations == []
@@ -153,7 +153,7 @@ def test_build_prompt_contents(make_inquiry, quotes):
     ctx = _ctx(inq, quotes)
     ctx.violations = ["rate: line 1 role engineer rate 1 != 95"]
     p = build_prompt(ctx)
-    assert ctx.missing and all(label(c) in p for c in ctx.missing)
+    assert ctx.intake.missing and all(label(c) in p for c in ctx.intake.missing)
     assert "rate: line 1 role engineer rate 1 != 95" in p
     assert "never mention money, rates, currency or quote ids in customer_feedback" in p
     assert "secret.person@example.com" not in p

@@ -130,5 +130,5 @@ class InquiryResponse(BaseModel):
 class DraftContext:
     inquiry: InquiryIn
     retrieved: list[dict]
-    missing: list[str]
+    intake: "Intake"  # app.intake.Intake; string annotation avoids an import cycle
     violations: list[str] = field(default_factory=list)

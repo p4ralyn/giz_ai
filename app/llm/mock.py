@@ -1,7 +1,6 @@
 """Deterministic offline drafter. Always passes the validator."""
 from app import policy
 from app.catalog import label
-from app.intake import assess
 from app.models import DraftContext
 
 _HI = "Dear {name},\n\nThank you for your inquiry."
@@ -30,13 +29,13 @@ class MockClient:
                 })
         sub, pct, total = policy.totals([i["amount"] for i in items], inq.urgency)
         feedback = _HI.format(name=inq.name)
-        if ctx.missing:
-            feedback += _NEED.format(items="\n".join(f"- {label(c)}" for c in ctx.missing))
+        if ctx.intake.missing:
+            feedback += _NEED.format(items="\n".join(f"- {label(c)}" for c in ctx.intake.missing))
         feedback += _NEXT
         summary = (
             f"Customer requests: {', '.join(label(s) for s in inq.services)}. "
             f"Urgency is {inq.urgency}. "
-            f"Inputs provided: {', '.join(inq.inputs) or 'none'}. Inputs missing: {', '.join(ctx.missing) or 'none'}. "
+            f"Inputs provided: {', '.join(inq.inputs) or 'none'}. Inputs missing: {', '.join(ctx.intake.missing) or 'none'}. "
             f"Draft hours are copied from similar past quotes: {', '.join(dict.fromkeys(cited)) or 'none'}. "
             "Engineer must review hours before any offer is sent."
         )
@@ -46,7 +45,7 @@ class MockClient:
             "quote": {
                 "line_items": items, "subtotal": sub, "urgency_surcharge_pct": pct,
                 "total": total, "currency": "EUR",
-                "assumptions": ["Customer inputs are complete and accurate", "One review round included", "Standard tools and methods apply", *assess(inq).assumptions],
+                "assumptions": ["Customer inputs are complete and accurate", "One review round included", "Standard tools and methods apply", *ctx.intake.assumptions],
                 "exclusions": ["Physical testing", "Manufacturing drawings", "Third-party certification fees"],
             },
             "checklist": [
