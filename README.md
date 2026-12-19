@@ -27,7 +27,7 @@ cp .env.example .env     # set GEMINI_API_KEY, keep LLM_MODE=auto
 ## Tests
 
 ```bash
-uv run pytest -q                  # all 116 tests, offline
+uv run pytest -q                  # all 112 tests, offline
 uv run pytest -q -m "not e2e"     # without browser tests
 ```
 
