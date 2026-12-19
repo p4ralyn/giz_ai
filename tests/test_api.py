@@ -77,7 +77,42 @@ def test_admin_requires_token(api):
     for url in ("/api/inquiries", "/api/inquiries/1", "/api/historical-quotes"):
         r = api.get(url)
         assert r.status_code == 401 and r.json() == {"detail": "Unauthorized"}
-        assert api.get(url, headers={"X-Admin-Token": "wrong"}).status_code == 401
+
+
+def test_admin_wrong_token_401(api):
+    assert api.get("/api/inquiries", headers={"X-Admin-Token": "wrong"}).status_code == 401
+
+
+def test_admin_bruteforce_429(api):
+    codes = [api.get("/api/inquiries", headers={"X-Admin-Token": f"g{i}"}).status_code for i in range(6)]
+    assert codes == [401] * 5 + [429]
+    assert api.get("/api/inquiries", headers=H).status_code == 429
+
+
+def test_honeypot_rate_limited(tmp_path):
+    c = TestClient(create_app(Settings(llm_mode="mock", db_path=str(tmp_path / "h.db"), rate_limit_per_min=2)))
+    codes = [c.post("/api/inquiries", json=body(website="spam")).status_code for _ in range(3)]
+    assert codes == [200, 200, 429]
+
+
+def test_consent_must_be_strict_bool(api):
+    assert api.post("/api/inquiries", json=body(consent="yes")).status_code == 422
+    assert api.post("/api/inquiries", json=body(consent=1)).status_code == 422
+
+
+def test_field_length_caps(api):
+    assert api.post("/api/inquiries", json=body(email="a" * 250 + "@b.de")).status_code == 422
+    assert api.post("/api/inquiries", json=body(website="x" * 201)).status_code == 422
+
+
+def test_review_not_frameable_embed_is(api):
+    assert api.get("/review").headers["content-security-policy"] == "frame-ancestors 'none'"
+    assert "content-security-policy" not in api.get("/embed").headers
+
+
+def test_default_admin_token_warns(tmp_path, caplog):
+    create_app(Settings(llm_mode="mock", db_path=str(tmp_path / "w.db")))
+    assert "ADMIN_TOKEN" in caplog.text
 
 
 def test_admin_detail_has_validated_quote(api):

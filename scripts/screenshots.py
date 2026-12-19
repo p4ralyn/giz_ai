@@ -19,10 +19,13 @@ out = sys.argv[1] if len(sys.argv) > 1 else "docs/img"
 with socket.socket() as s:
     s.bind(("127.0.0.1", 0))
     port = s.getsockname()[1]
-settings = Settings(llm_mode="mock", db_path=tempfile.mktemp(suffix=".db"), admin_token="t", rate_limit_per_min=1000)
+settings = Settings(llm_mode="mock", db_path=f"{tempfile.mkdtemp()}/shots.db", admin_token="t", rate_limit_per_min=1000)
 srv = uvicorn.Server(uvicorn.Config(create_app(settings), host="127.0.0.1", port=port, log_level="warning"))
 threading.Thread(target=srv.run, daemon=True).start()
+deadline = time.monotonic() + 15
 while not srv.started:
+    if time.monotonic() > deadline:
+        sys.exit("server did not start within 15s")
     time.sleep(0.05)
 base = f"http://127.0.0.1:{port}"
 

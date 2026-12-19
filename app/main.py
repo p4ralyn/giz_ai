@@ -20,6 +20,7 @@ log = logging.getLogger(__name__)
 STATIC = Path(__file__).parent / "static"
 MAX_BODY = 20_000
 SEC_HEADERS = {"X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"}
+ADMIN_MAX_FAILS = 5
 URGENCY = [
     {"code": "standard", "en": "Standard (about 4 weeks)", "de": "Standard (ca. 4 Wochen)"},
     {"code": "express", "en": "Express (within 2 weeks)", "de": "Express (innerhalb 2 Wochen)"},
@@ -101,8 +102,28 @@ def create_app(settings: Settings | None = None, client=None) -> FastAPI:
         allow_headers=["Content-Type", "X-Admin-Token"],
     )
 
-    def admin(x_admin_token: str = Header(default="")):
+    if settings.admin_token == "demo-admin":
+        log.warning("ADMIN_TOKEN is the default 'demo-admin'; set ADMIN_TOKEN")
+
+    def throttle(key: str, limit: int, add: bool = True):
+        now = time.monotonic()
+        for k in [k for k, d in hits.items() if d and now - d[-1] > 60]:  # evict idle clients
+            del hits[k]
+        q = hits[key]
+        while q and now - q[0] > 60:
+            q.popleft()
+        if len(q) >= limit:
+            raise HTTPException(429, "Too many requests")
+        if add:
+            q.append(now)
+        elif not q:
+            del hits[key]
+
+    def admin(request: Request, x_admin_token: str = Header(default="")):
+        key = "admin:" + (request.client.host if request.client else "?")
+        throttle(key, ADMIN_MAX_FAILS, add=False)
         if not secrets.compare_digest(x_admin_token.encode(), settings.admin_token.encode()):
+            hits[key].append(time.monotonic())
             raise HTTPException(401, "Unauthorized")
 
     @app.get("/api/health")
@@ -121,19 +142,14 @@ def create_app(settings: Settings | None = None, client=None) -> FastAPI:
 
     @app.post("/api/inquiries", response_model=InquiryResponse)
     def create_inquiry(inq: InquiryIn, request: Request):
+        throttle(request.client.host if request.client else "?", settings.rate_limit_per_min)
         if inq.website.strip():  # honeypot: ack, store nothing
             return InquiryResponse(inquiry_id=0, status="ready_for_review", customer_message=THANKS[inq.language], missing_inputs=[])
-        q, now = hits[request.client.host if request.client else "?"], time.monotonic()
-        while q and now - q[0] > 60:
-            q.popleft()
-        if len(q) >= settings.rate_limit_per_min:
-            raise HTTPException(429, "Too many requests")
-        q.append(now)
         try:
             result = run_pipeline(inq, quotes, client)
-            with db_lock:
-                iid = save_inquiry(conn, inq.model_dump(), result.status, {**asdict(result), "customer_message": customer_message(result, inq.language)}, result.llm_mode, result.fallback_used)
             msg = customer_message(result, inq.language)
+            with db_lock:
+                iid = save_inquiry(conn, inq.model_dump(), result.status, {**asdict(result), "customer_message": msg}, result.llm_mode, result.fallback_used)
         except Exception:
             log.exception("inquiry pipeline failed")
             raise HTTPException(503, "Service temporarily unavailable, please try again")
@@ -167,7 +183,7 @@ def create_app(settings: Settings | None = None, client=None) -> FastAPI:
 
     for route, f, mt in [("/widget.js", "widget.js", "application/javascript"), ("/embed", "embed.html", None),
                          ("/demo", "demo.html", None), ("/review", "review.html", None)]:
-        app.get(route, include_in_schema=False)(lambda f=f, mt=mt: FileResponse(STATIC / f, media_type=mt, headers=SEC_HEADERS))
+        app.get(route, include_in_schema=False)(lambda f=f, mt=mt: FileResponse(STATIC / f, media_type=mt, headers=SEC_HEADERS | ({"Content-Security-Policy": "frame-ancestors 'none'"} if f == "review.html" else {})))
 
     return app
 
