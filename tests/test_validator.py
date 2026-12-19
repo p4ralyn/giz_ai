@@ -116,7 +116,7 @@ def test_quote_id_leak_in_feedback_flagged(good):
 
 def test_feedback_must_list_missing_labels(good):
     assert any("load_spectrum" in x for x in check(good, missing=["load_spectrum"]))
-    ok = lambda d: d.update(customer_feedback="Please send: " + label("load_spectrum", "en").lower())
+    ok = lambda d: d.update(customer_feedback="Please send: " + label("load_spectrum").lower())
     assert check(good, ok, missing=["load_spectrum"]) == []
 
 
@@ -140,4 +140,4 @@ def test_empty_feedback_flagged(good):
 
 def test_missing_violation_names_label(good):
     out = check(good, missing=["load_spectrum"])
-    assert any(f"'{label('load_spectrum', 'en')}' (load_spectrum)" in x for x in out)
+    assert any(f"'{label('load_spectrum')}' (load_spectrum)" in x for x in out)

@@ -73,7 +73,7 @@ def validate(draft: dict, inq: InquiryIn, retrieved: list[dict], missing: list[s
             v.append(f"hours: total {hours:g} outside plausible band {lo:g}-{hi:g}")
 
     # rule 7 checklist
-    if not any("review" in c.step.lower() or (inq.language == "de" and "prüf" in c.step.lower()) for c in d.checklist):
+    if not any("review" in c.step.lower() for c in d.checklist):
         v.append("checklist: no engineer review step")
 
     # rule 8 customer feedback
@@ -83,8 +83,8 @@ def validate(draft: dict, inq: InquiryIn, retrieved: list[dict], missing: list[s
     if m := _PRICE.search(fb):
         v.append(f"feedback: contains price or quote id '{m.group()}'")
     for code in missing:
-        if label(code, inq.language).lower() not in fb.lower():
-            v.append(f"feedback: missing input not mentioned: '{label(code, inq.language)}' ({code})")
+        if label(code).lower() not in fb.lower():
+            v.append(f"feedback: missing input not mentioned: '{label(code)}' ({code})")
 
     # rule 9 PII
     if _EMAIL.search(d.internal_summary) or _has_phone(d.internal_summary):

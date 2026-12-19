@@ -51,7 +51,7 @@ def run_pipeline(inq: InquiryIn, quotes: list[dict], client) -> PipelineResult:
     if not is_in_scope(inq):
         return PipelineResult(
             status="out_of_scope", missing=[], retrieved_ids=[], draft=None, violations=[], llm_mode=client.name,
-            fallback_used=False, fallback_reason=None, attempts=0, customer_message=_DECLINE[inq.language],
+            fallback_used=False, fallback_reason=None, attempts=0, customer_message=_DECLINE,
         )
     eff = inq if inq.services else inq.model_copy(update={"services": _infer_services(inq, quotes)})
     missing = missing_inputs(eff)
@@ -81,21 +81,9 @@ def run_pipeline(inq: InquiryIn, quotes: list[dict], client) -> PipelineResult:
         status="needs_info" if missing else "ready_for_review", missing=missing, retrieved_ids=[r["id"] for r in retrieved],
         draft=draft, violations=viol, llm_mode=client.name, fallback_used=fallback, fallback_reason=reason if fallback else None,
         attempts=attempts, services=eff.services, customer_message=draft["customer_feedback"],
-        missing_labels=[label(c, inq.language) for c in missing],
+        missing_labels=[label(c) for c in missing],
     )
 
 
-_DECLINE = {
-    "en": "Thank you for your inquiry. We specialise in engineering calculations (FEA, fatigue, steel structures, pressure vessels, vibration, thermal), so unfortunately we cannot help with this request.",
-    "de": "Vielen Dank für Ihre Anfrage. Wir sind auf Berechnungen im Ingenieurwesen spezialisiert (FEM, Ermüdung, Stahlbau, Druckbehälter, Schwingung, Thermik) und können Ihnen bei dieser Anfrage leider nicht helfen.",
-}
-
-
-_THANKS = {
-    "en": "Thank you for your inquiry. We will get back to you shortly.",
-    "de": "Vielen Dank für Ihre Anfrage. Wir melden uns in Kürze bei Ihnen.",
-}
-
-
-def thanks_message(lang: str) -> str:
-    return _THANKS[lang]
+_DECLINE = "Thank you for your inquiry. We specialise in engineering calculations (FEA, fatigue, steel structures, pressure vessels, vibration, thermal), so unfortunately we cannot help with this request."
+THANKS = "Thank you for your inquiry. We will get back to you shortly."

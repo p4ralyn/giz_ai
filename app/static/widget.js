@@ -1,33 +1,20 @@
-// <inquiry-widget api-base="" lang="en"> : self-contained engineering inquiry form (Shadow DOM, no deps).
+// <inquiry-widget api-base=""> : self-contained engineering inquiry form (Shadow DOM, no deps).
 (() => {
 const T = {
-  en: {
-    contact: "Your details", name: "Name", email: "Email", company: "Company", country: "Country",
-    services: "What do you need?", standards: "Standards involved", inputs: "What can you send us?",
-    deliverables: "Deliverables", urgency: "Timeline", description: "Describe your task",
-    hint: "Component, loads, goal. At least 10 characters.", consent: "I agree that my data is used only to answer this inquiry. It is processed with an AI assistant (Google Gemini) and checked by our engineers.",
-    submit: "Send inquiry", sending: "Sending...", toggle: "Deutsch", missing: "Please send us:",
-    loadErr: "The form could not be loaded. Please try again later.", netErr: "Could not send. Check your connection and try again.",
-    rate: "Too many requests. Please try again in a minute.", fix: "Please check these fields:",
-    f: { name: "Name", email: "Email", description: "Description (10 to 3000 characters)", consent: "Consent is required", company: "Company", country: "Country" },
-  },
-  de: {
-    contact: "Ihre Angaben", name: "Name", email: "E-Mail", company: "Firma", country: "Land",
-    services: "Was benötigen Sie?", standards: "Beteiligte Normen", inputs: "Was können Sie uns senden?",
-    deliverables: "Ergebnisse", urgency: "Zeitrahmen", description: "Beschreiben Sie Ihre Aufgabe",
-    hint: "Bauteil, Lasten, Ziel. Mindestens 10 Zeichen.", consent: "Ich stimme zu, dass meine Daten nur zur Beantwortung dieser Anfrage verwendet werden. Sie werden mit einem KI-Assistenten (Google Gemini) verarbeitet und von unseren Ingenieuren geprüft.",
-    submit: "Anfrage senden", sending: "Wird gesendet...", toggle: "English", missing: "Bitte senden Sie uns:",
-    loadErr: "Das Formular konnte nicht geladen werden. Bitte später erneut versuchen.", netErr: "Senden fehlgeschlagen. Verbindung prüfen und erneut versuchen.",
-    rate: "Zu viele Anfragen. Bitte in einer Minute erneut versuchen.", fix: "Bitte prüfen Sie diese Felder:",
-    f: { name: "Name", email: "E-Mail", description: "Beschreibung (10 bis 3000 Zeichen)", consent: "Einwilligung erforderlich", company: "Firma", country: "Land" },
-  },
+  contact: "Your details", name: "Name", email: "Email", company: "Company", country: "Country",
+  services: "What do you need?", standards: "Standards involved", inputs: "What can you send us?",
+  deliverables: "Deliverables", urgency: "Timeline", description: "Describe your task",
+  hint: "Component, loads, goal. At least 10 characters.", consent: "I agree that my data is used only to answer this inquiry. It is processed with an AI assistant (Google Gemini) and checked by our engineers.",
+  submit: "Send inquiry", sending: "Sending...", missing: "Please send us:",
+  loadErr: "The form could not be loaded. Please try again later.", netErr: "Could not send. Check your connection and try again.",
+  rate: "Too many requests. Please try again in a minute.", fix: "Please check these fields:",
+  f: { name: "Name", email: "Email", description: "Description (10 to 3000 characters)", consent: "Consent is required", company: "Company", country: "Country" },
 };
 
 const CSS = `
 :host{display:block;max-width:100%;box-sizing:border-box;color:#1d2733;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 *,*::before,*::after{box-sizing:border-box}
 form{background:#fff;border:1px solid #cfd8e3;border-top:4px solid #1f4e79;border-radius:4px;padding:20px;position:relative}
-.bar{display:flex;justify-content:flex-end;margin-bottom:4px}
 fieldset{border:0;margin:0 0 20px;padding:0;min-width:0}
 legend{font-weight:600;font-size:15px;color:#1f4e79;padding:0 0 8px;border-bottom:1px solid #e3e9f0;width:100%;margin-bottom:10px}
 .grid{display:grid;grid-template-columns:1fr;gap:12px 16px}
@@ -45,7 +32,6 @@ button{font:inherit;cursor:pointer;border-radius:3px}
 button.primary{background:#1f4e79;color:#fff;border:1px solid #1f4e79;padding:11px 22px;font-weight:600}
 button.primary:hover{background:#173b5c}
 button:disabled{opacity:.6;cursor:wait}
-button.link{background:none;border:0;color:#1f4e79;text-decoration:underline;padding:4px}
 .result{margin-top:16px;padding:14px 16px;border-radius:3px;border:1px solid #b9d3b9;background:#f0f7f0}
 .result.err{border-color:#e0b4b4;background:#fbf1f1}
 .result h3{margin:10px 0 4px;font-size:15px}
@@ -68,7 +54,6 @@ class InquiryWidget extends HTMLElement {
   connectedCallback() {
     if (this.root) return;
     this.api = this.getAttribute("api-base") || "";
-    this.lang = this.getAttribute("lang") === "de" ? "de" : "en";
     this.s = { name: "", email: "", company: "", country: "", description: "", consent: false,
       urgency: "standard", services: new Set(), standards: new Set(), inputs: new Set(), deliverables: new Set() };
     this.result = null; this.sending = false; this.bad = new Set();
@@ -83,11 +68,9 @@ class InquiryWidget extends HTMLElement {
       this.cat = await r.json();
       this.render();
     } catch {
-      this.root.replaceChildren(el("style", CSS), el("form", null, el("p", T[this.lang].loadErr)));
+      this.root.replaceChildren(el("style", CSS), el("form", null, el("p", T.loadErr)));
     }
   }
-
-  lbl(o) { return o.label || o[this.lang]; }
 
   group(key, title, items, prefix) {
     const box = el("div", { class: "opts" });
@@ -95,7 +78,7 @@ class InquiryWidget extends HTMLElement {
       const cb = el("input", { type: "checkbox", "data-testid": prefix + o.code });
       cb.checked = this.s[key].has(o.code);
       cb.onchange = () => (cb.checked ? this.s[key].add(o.code) : this.s[key].delete(o.code));
-      box.append(el("label", { class: "opt" }, cb, el("span", this.lbl(o))));
+      box.append(el("label", { class: "opt" }, cb, el("span", o.label)));
     }
     return el("fieldset", null, el("legend", title), box);
   }
@@ -117,12 +100,8 @@ class InquiryWidget extends HTMLElement {
   }
 
   build() {
-    const t = T[this.lang], s = this.s, c = this.cat;
+    const t = T, s = this.s, c = this.cat;
     const form = el("form", { novalidate: "" });
-    const toggle = el("button", { type: "button", class: "link", "data-testid": "lang-toggle" }, t.toggle);
-    toggle.onclick = () => { this.lang = this.lang === "en" ? "de" : "en"; this.render(); };
-    form.append(el("div", { class: "bar" }, toggle));
-
     form.append(
       el("fieldset", null, el("legend", t.contact),
         el("div", { class: "grid" },
@@ -138,7 +117,7 @@ class InquiryWidget extends HTMLElement {
       const r = el("input", { type: "radio", name: "urgency", "data-testid": "urgency-" + o.code });
       r.checked = s.urgency === o.code;
       r.onchange = () => (s.urgency = o.code);
-      urg.append(el("label", { class: "opt" }, r, el("span", this.lbl(o))));
+      urg.append(el("label", { class: "opt" }, r, el("span", o.label)));
     }
     form.append(urg);
 
@@ -178,7 +157,7 @@ class InquiryWidget extends HTMLElement {
     const s = this.s;
     const body = { name: s.name, email: s.email, company: s.company, country: s.country,
       services: [...s.services], standards: [...s.standards], inputs: [...s.inputs], deliverables: [...s.deliverables],
-      urgency: s.urgency, description: s.description, consent: s.consent, language: this.lang,
+      urgency: s.urgency, description: s.description, consent: s.consent,
       website: this.hp ? this.hp.value : "" };
     this.sending = true; this.bad = new Set(); this.result = null;
     this.render();
@@ -198,7 +177,7 @@ class InquiryWidget extends HTMLElement {
   }
 
   show({ kind, data }) {
-    const t = T[this.lang], b = this.box;
+    const t = T, b = this.box;
     b.hidden = false;
     b.className = "result" + (kind === "ok" ? "" : " err");
     if (kind === "ok") {

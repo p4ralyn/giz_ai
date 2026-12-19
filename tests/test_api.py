@@ -14,7 +14,7 @@ def body(**kw):
         services=["FEA_STATIC"], standards=[], inputs=["cad_model", "load_cases", "material_spec", "boundary_conditions"],
         deliverables=["report"], urgency="standard",
         description="Static strength check of a welded bracket under two load cases.",
-        consent=True, language="en", website="",
+        consent=True, website="",
     )
     d.update(kw)
     return d
@@ -32,9 +32,9 @@ def test_complete_inquiry_ready_for_review(api):
 
 
 def test_missing_inquiry_lists_labels(api):
-    j = api.post("/api/inquiries", json=body(inputs=["cad_model"], language="de")).json()
+    j = api.post("/api/inquiries", json=body(inputs=["cad_model"])).json()
     assert j["status"] == "needs_info"
-    assert "Lastfälle" in j["missing_inputs"]
+    assert "Load cases" in j["missing_inputs"]
 
 
 def test_out_of_scope_inquiry_declined(api):
@@ -129,9 +129,9 @@ def test_historical_quotes_endpoint_15(api):
     assert len(api.get("/api/historical-quotes", headers=H).json()) == 15
 
 
-def test_catalog_has_german_labels(api):
+def test_catalog_labels(api):
     j = api.get("/api/catalog").json()
-    assert any(s["code"] == "FEA_STATIC" and s["de"] for s in j["services"])
+    assert any(s["code"] == "FEA_STATIC" and s["label"] for s in j["services"])
     assert {u["code"] for u in j["urgency"]} == {"standard", "express", "urgent"}
     assert j["standards"][0] == {"code": "EC3", "label": "Eurocode 3"}
 

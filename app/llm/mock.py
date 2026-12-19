@@ -3,18 +3,9 @@ from app import policy
 from app.catalog import label
 from app.models import DraftContext
 
-_FEEDBACK = {
-    "en": {
-        "hi": "Dear {name},\n\nThank you for your inquiry.",
-        "need": " To prepare an offer we still need the following information:\n{items}\n",
-        "next": " One of our engineers will review your request and send you an offer.",
-    },
-    "de": {
-        "hi": "Guten Tag {name},\n\nvielen Dank für Ihre Anfrage.",
-        "need": " Für die Angebotserstellung benötigen wir noch folgende Angaben:\n{items}\n",
-        "next": " Ein Ingenieur prüft Ihre Anfrage und sendet Ihnen ein Angebot.",
-    },
-}
+_HI = "Dear {name},\n\nThank you for your inquiry."
+_NEED = " To prepare an offer we still need the following information:\n{items}\n"
+_NEXT = " One of our engineers will review your request and send you an offer."
 
 
 class MockClient:
@@ -37,13 +28,12 @@ class MockClient:
                     "amount": policy.amount(li["role"], li["hours"]), "source_quote_ids": [q["id"]],
                 })
         sub, pct, total = policy.totals([i["amount"] for i in items], inq.urgency)
-        t = _FEEDBACK[inq.language]
-        feedback = t["hi"].format(name=inq.name)
+        feedback = _HI.format(name=inq.name)
         if ctx.missing:
-            feedback += t["need"].format(items="\n".join(f"- {label(c, inq.language)}" for c in ctx.missing))
-        feedback += t["next"]
+            feedback += _NEED.format(items="\n".join(f"- {label(c)}" for c in ctx.missing))
+        feedback += _NEXT
         summary = (
-            f"Customer requests: {', '.join(label(s, 'en') for s in inq.services)}. "
+            f"Customer requests: {', '.join(label(s) for s in inq.services)}. "
             f"Urgency is {inq.urgency}. "
             f"Inputs provided: {', '.join(inq.inputs) or 'none'}. Inputs missing: {', '.join(ctx.missing) or 'none'}. "
             f"Draft hours are copied from similar past quotes: {', '.join(dict.fromkeys(cited)) or 'none'}. "

@@ -49,11 +49,6 @@ def test_every_service_required_input_is_known():
         assert set(svc["required"]) <= set(catalog.INPUTS)
 
 
-def test_label_german():
-    de = catalog.label("load_cases", "de")
-    assert de and de != catalog.label("load_cases", "en")
-
-
 def test_literals_match_catalog():
     assert set(get_args(models.ServiceCode)) == set(catalog.SERVICES)
     assert set(get_args(models.InputCode)) == set(catalog.INPUTS)

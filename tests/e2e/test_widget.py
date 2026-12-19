@@ -92,18 +92,11 @@ def test_mobile_viewport_single_column(page, live_server):
     assert e["y"] > n["y"] + n["height"] - 1
 
 
-def test_german_toggle_changes_labels(page, live_server):
-    page.goto(f"{live_server}/embed")
-    expect(page.get_by_text("Load cases")).to_be_visible()
-    page.get_by_test_id("lang-toggle").click()
-    expect(page.get_by_text("Lastfälle")).to_be_visible()
-
-
 def test_review_page_shows_draft(page, live_server):
     body = dict(
         name="Erika Test", email="erika@example.com", company="", country="", services=["FEA_STATIC"],
         standards=[], inputs=["cad_model", "load_cases", "material_spec", "boundary_conditions"],
-        deliverables=["report"], urgency="standard", description=LONG, consent=True, language="en", website="",
+        deliverables=["report"], urgency="standard", description=LONG, consent=True, website="",
     )
     assert page.request.post(f"{live_server}/api/inquiries", data=body).ok
     page.goto(f"{live_server}/review")

@@ -60,11 +60,10 @@ with sync_playwright() as p:
          ["cad_model", "load_cases", "material_spec", "boundary_conditions"])
     submit(pg)
     pg.get_by_test_id("result").screenshot(path=f"{out}/result.png")
-    # missing data, German
+    # missing data
     fill(pg, "Fatigue assessment of a welded crane bracket, steel S355, cyclic loading.", "FATIGUE")
-    pg.get_by_test_id("lang-toggle").click()
     submit(pg)
-    pg.get_by_test_id("result").screenshot(path=f"{out}/de.png")
+    pg.get_by_test_id("result").screenshot(path=f"{out}/missing.png")
     # out of scope
     fill(pg, "Please build a marketing website for our shop.")
     submit(pg)

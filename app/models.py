@@ -30,7 +30,6 @@ class InquiryIn(BaseModel):
     urgency: Literal["standard", "express", "urgent"] = "standard"
     description: str = Field(min_length=10, max_length=3000)
     consent: StrictBool
-    language: Literal["en", "de"] = "en"
     website: str = Field(default="", max_length=200)  # honeypot
 
     @field_validator("email")

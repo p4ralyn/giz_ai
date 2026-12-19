@@ -56,19 +56,11 @@ def test_mock_draft_valid_multi_service_express(make_inquiry, quotes):
     assert d["quote"]["urgency_surcharge_pct"] == 0.20
 
 
-def test_mock_feedback_german_labels(make_inquiry, quotes):
-    res = run_pipeline(make_inquiry(language="de", inputs=[]), quotes, MockClient())
-    assert "Lastfälle" in res.customer_message
-    assert res.violations == []
-
-
 def test_out_of_scope_has_no_draft(make_inquiry, quotes):
     inq = make_inquiry(services=[], description="Please build me a marketing website quickly.")
     res = run_pipeline(inq, quotes, MockClient())
     assert res.status == "out_of_scope" and res.draft is None
     assert "engineering" in res.customer_message
-    de = run_pipeline(make_inquiry(services=[], description="Please build me a marketing website quickly.", language="de"), quotes, MockClient())
-    assert "Ingenieurwesen" in de.customer_message
 
 
 def test_needs_info_status_with_provisional_quote(make_inquiry, quotes):
@@ -158,11 +150,11 @@ def test_build_prompt_contents(make_inquiry, quotes):
     from app.catalog import label
     from app.llm.gemini import build_prompt
 
-    inq = make_inquiry(language="de", inputs=[], email="secret.person@example.com")
+    inq = make_inquiry(inputs=[], email="secret.person@example.com")
     ctx = _ctx(inq, quotes)
     ctx.violations = ["rate: line 1 role engineer rate 1 != 95"]
     p = build_prompt(ctx)
-    assert ctx.missing and all(label(c, "de") in p for c in ctx.missing)
+    assert ctx.missing and all(label(c) in p for c in ctx.missing)
     assert "rate: line 1 role engineer rate 1 != 95" in p
     assert "never mention money, rates, currency or quote ids in customer_feedback" in p
     assert "secret.person@example.com" not in p
@@ -190,9 +182,9 @@ def test_exception_no_second_call_and_reason_truncated(make_inquiry, quotes):
 
 
 def test_result_record_has_message_and_labels(make_inquiry, quotes):
-    rec = run_pipeline(make_inquiry(language="de", inputs=[]), quotes, MockClient()).record()
-    assert rec["customer_message"] and "Lastfälle" in rec["missing_labels"]
-    assert rec["missing"] and "Lastfälle" not in rec["missing"]
+    rec = run_pipeline(make_inquiry(inputs=[]), quotes, MockClient()).record()
+    assert rec["customer_message"] and "Load cases" in rec["missing_labels"]
+    assert rec["missing"] and "Load cases" not in rec["missing"]
 
 
 def _gemini(**kw):

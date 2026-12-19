@@ -50,9 +50,8 @@ def test_ticked_service_wins_over_oos_words(make_inquiry):
 
 
 @pytest.mark.parametrize("text", [
-    "Lebensdauerberechnung einer Antriebswelle unter Wechselbelastung",
-    "Ermüdungsnachweis der Schweißnaht nach FKM Richtlinie",
-    "Eigenfrequenzanalyse eines Lüftergehäuses bei Betriebsdrehzahl",
+    "Fatigue lifetime of a drive shaft under alternating load",
+    "Eigenfrequency analysis of a fan housing at operating speed",
     "application stress analysis of a bracket",
 ])
 def test_free_text_keywords_in_scope(make_inquiry, text):

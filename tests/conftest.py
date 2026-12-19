@@ -18,7 +18,6 @@ def make_inquiry():
             urgency="standard",
             description="Static strength check of a welded bracket under two load cases.",
             consent=True,
-            language="en",
         )
         data.update(overrides)
         return InquiryIn(**data)

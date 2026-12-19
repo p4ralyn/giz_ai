@@ -1,51 +1,45 @@
 """Domain catalogue: single source of truth for services, inputs, rates."""
 
 INPUTS = {
-    "cad_model": {"en": "3D CAD model", "de": "3D-CAD-Modell"},
-    "drawings_2d": {"en": "2D drawings", "de": "2D-Zeichnungen"},
-    "load_cases": {"en": "Load cases", "de": "Lastfälle"},
-    "material_spec": {"en": "Material specification", "de": "Werkstoffangaben"},
-    "boundary_conditions": {"en": "Boundary conditions / supports", "de": "Randbedingungen / Lagerung"},
-    "operating_conditions": {"en": "Operating conditions (pressure / temperature)", "de": "Betriebsbedingungen (Druck / Temperatur)"},
-    "load_spectrum": {"en": "Load spectrum (cycle counts)", "de": "Lastkollektiv (Lastspielzahlen)"},
+    "cad_model": "3D CAD model",
+    "drawings_2d": "2D drawings",
+    "load_cases": "Load cases",
+    "material_spec": "Material specification",
+    "boundary_conditions": "Boundary conditions / supports",
+    "operating_conditions": "Operating conditions (pressure / temperature)",
+    "load_spectrum": "Load spectrum (cycle counts)",
 }
 
 SERVICES = {
     "FEA_STATIC": {
-        "en": "Static strength FEA",
-        "de": "Statische Festigkeitsberechnung (FEM)",
+        "label": "Static strength FEA",
         "required": ["cad_model", "load_cases", "material_spec", "boundary_conditions"],
-        "keywords": ["fea", "fem", "finite element", "stress", "strength", "static", "festigkeit", "spannung"],
+        "keywords": ["fea", "fem", "finite element", "stress", "strength", "static"],
     },
     "FATIGUE": {
-        "en": "Fatigue / lifetime analysis (FKM)",
-        "de": "Ermüdungs- / Lebensdauerberechnung (FKM)",
+        "label": "Fatigue / lifetime analysis (FKM)",
         "required": ["cad_model", "load_cases", "material_spec", "load_spectrum"],
-        "keywords": ["fatigue", "lifetime", "life", "fkm", "cycles", "ermüdung", "lebensdauer", "dauerfestigkeit"],
+        "keywords": ["fatigue", "lifetime", "life", "fkm", "cycles"],
     },
     "STEEL_EC3": {
-        "en": "Steel structure verification (Eurocode 3)",
-        "de": "Stahlbau-Nachweis (Eurocode 3)",
+        "label": "Steel structure verification (Eurocode 3)",
         "required": ["drawings_2d", "load_cases", "material_spec", "boundary_conditions"],
-        "keywords": ["steel", "eurocode", "ec3", "beam", "frame", "stahlbau", "stahl", "statik", "träger"],
+        "keywords": ["steel", "eurocode", "ec3", "beam", "frame"],
     },
     "PRESSURE_VESSEL": {
-        "en": "Pressure vessel calculation (EN 13445 / AD 2000 / ASME VIII)",
-        "de": "Druckbehälterberechnung (EN 13445 / AD 2000 / ASME VIII)",
+        "label": "Pressure vessel calculation (EN 13445 / AD 2000 / ASME VIII)",
         "required": ["drawings_2d", "operating_conditions", "material_spec"],
-        "keywords": ["pressure", "vessel", "en 13445", "ad 2000", "asme", "boiler", "druckbehälter", "druck", "behälter"],
+        "keywords": ["pressure", "vessel", "en 13445", "ad 2000", "asme", "boiler"],
     },
     "MODAL": {
-        "en": "Vibration / modal analysis",
-        "de": "Schwingungs- / Modalanalyse",
+        "label": "Vibration / modal analysis",
         "required": ["cad_model", "material_spec", "boundary_conditions"],
-        "keywords": ["modal", "vibration", "resonance", "frequency", "eigenfrequency", "schwingung", "eigenfrequenz", "resonanz"],
+        "keywords": ["modal", "vibration", "resonance", "frequency", "eigenfrequency"],
     },
     "THERMAL": {
-        "en": "Thermal / heat-transfer analysis",
-        "de": "Thermische Analyse / Wärmeübertragung",
+        "label": "Thermal / heat-transfer analysis",
         "required": ["cad_model", "operating_conditions", "material_spec"],
-        "keywords": ["thermal", "heat", "temperature", "cooling", "wärme", "thermisch", "temperatur", "kühlung"],
+        "keywords": ["thermal", "heat", "temperature", "cooling"],
     },
 }
 
@@ -61,14 +55,14 @@ STANDARDS = {
 PRESSURE_STANDARDS = {"EN13445", "AD2000", "ASME_VIII"}
 
 DELIVERABLES = {
-    "report": {"en": "Calculation report", "de": "Berechnungsbericht"},
-    "authority_verification": {"en": "Verification for authority / TÜV", "de": "Nachweis für Behörde / TÜV"},
-    "optimisation": {"en": "Optimisation recommendations", "de": "Optimierungsempfehlungen"},
+    "report": "Calculation report",
+    "authority_verification": "Verification for authority / TÜV",
+    "optimisation": "Optimisation recommendations",
 }
 
 EXTRA_MISSING = {
-    "pressure_standard": {"en": "Applicable pressure vessel standard (EN 13445, AD 2000 or ASME VIII)", "de": "Anzuwendende Druckbehälter-Norm (EN 13445, AD 2000 oder ASME VIII)"},
-    "project_description": {"en": "More detailed project description", "de": "Ausführlichere Projektbeschreibung"},
+    "pressure_standard": "Applicable pressure vessel standard (EN 13445, AD 2000 or ASME VIII)",
+    "project_description": "More detailed project description",
 }
 
 from app.policy import RATES, SURCHARGE  # noqa: E402,F401  (re-export)
@@ -77,17 +71,17 @@ DESCRIPTION_MIN_DETAIL = 30
 OUT_OF_SCOPE_KEYWORDS = [
     "website", "web site", "app", "software", "manufacturing", "production", "machining",
     "pcb", "electrical", "legal", "lawyer", "recruitment", "marketing", "certification body",
-    "notified body", "webseite", "fertigung", "produktion", "rechtlich", "anwalt", "personalvermittlung",
+    "notified body",
 ]
 ENGINEERING_KEYWORDS = [
     "fea", "fem", "stress", "strength", "fatigue", "eurocode", "steel", "pressure", "vessel",
     "vibration", "modal", "thermal", "heat", "calculation", "analysis", "structural",
-    "festigkeit", "berechnung", "statik", "schwingung", "wärme", "stahlbau", "druckbehälter",
 ]
 
 
-def label(code: str, lang: str) -> str:
+def label(code: str) -> str:
     for table in (INPUTS, EXTRA_MISSING, SERVICES):
         if code in table:
-            return table[code][lang]
+            v = table[code]
+            return v if isinstance(v, str) else v["label"]
     return code

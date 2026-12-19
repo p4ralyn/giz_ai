@@ -10,8 +10,8 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 
-from app.agent import get_client, run_pipeline, thanks_message
-from app.catalog import DELIVERABLES, INPUTS, SERVICES, STANDARDS
+from app.agent import THANKS, get_client, run_pipeline
+from app.catalog import DELIVERABLES, INPUTS, SERVICES, STANDARDS, label
 from app.config import Settings, load_settings
 from app.db import connect, get_inquiry, init_db, list_inquiries, load_quotes, save_inquiry
 from app.models import InquiryIn, InquiryResponse
@@ -22,9 +22,9 @@ MAX_BODY = 20_000
 SEC_HEADERS = {"X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"}
 ADMIN_MAX_FAILS = 5
 URGENCY = [
-    {"code": "standard", "en": "Standard (about 4 weeks)", "de": "Standard (ca. 4 Wochen)"},
-    {"code": "express", "en": "Express (within 2 weeks)", "de": "Express (innerhalb 2 Wochen)"},
-    {"code": "urgent", "en": "Urgent (within 1 week)", "de": "Dringend (innerhalb 1 Woche)"},
+    {"code": "standard", "label": "Standard (about 4 weeks)"},
+    {"code": "express", "label": "Express (within 2 weeks)"},
+    {"code": "urgent", "label": "Urgent (within 1 week)"},
 ]
 
 class _TooLarge(BaseException):  # not Exception: FastAPI turns body-read Exceptions into 400
@@ -75,7 +75,7 @@ class SizeGuard:
 
 
 def _coded(table: dict) -> list[dict]:
-    return [{"code": c, "en": v["en"], "de": v["de"]} for c, v in table.items()]
+    return [{"code": c, "label": label(c)} for c in table]
 
 
 def create_app(settings: Settings | None = None, client=None) -> FastAPI:
@@ -139,7 +139,7 @@ def create_app(settings: Settings | None = None, client=None) -> FastAPI:
     def create_inquiry(inq: InquiryIn, request: Request):
         throttle(request.client.host if request.client else "?", settings.rate_limit_per_min)
         if inq.website.strip():  # honeypot: ack, store nothing
-            return InquiryResponse(inquiry_id=0, status="ready_for_review", customer_message=thanks_message(inq.language), missing_inputs=[])
+            return InquiryResponse(inquiry_id=0, status="ready_for_review", customer_message=THANKS, missing_inputs=[])
         try:
             result = run_pipeline(inq, quotes, client)
             with db_lock:
