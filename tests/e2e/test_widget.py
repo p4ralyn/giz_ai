@@ -36,14 +36,6 @@ def live_server(tmp_path_factory):
 
 
 def fill_form(page, inputs, bucket=True):
-    # the legacy widget has no load-case bucket control yet: inject it into the submit payload
-    def add_bucket(route):
-        d = route.request.post_data_json
-        d["load_case_bucket"] = "1_2"
-        route.continue_(post_data=json.dumps(d))
-
-    if bucket:
-        page.route("**/api/inquiries", add_bucket)
     page.get_by_test_id("service-FEA_STATIC").check()
     for code in inputs:
         page.get_by_test_id(f"input-{code}").check()
@@ -85,7 +77,7 @@ def test_customer_ui_shows_no_prices(page, live_server):
 
 def test_missing_submission_lists_items(page, live_server):
     page.goto(f"{live_server}/demo")
-    fill_form(page, ["cad_model"], bucket=False)
+    fill_form(page, ["cad_model"])
     page.get_by_test_id("submit").click()
     result = page.get_by_test_id("result")
     expect(result).to_be_visible()
@@ -118,11 +110,7 @@ def test_review_page_shows_draft(page, live_server):
     expect(page.get_by_text("Validator: passed")).to_be_visible()
 
 
-SUG = {"suggestions": [{"id": "s1", "text": "Check weld fatigue class at the bracket joint"}]}
-
-
 def mock_new_endpoints(page):
-    page.route("**/api/advisor", lambda r: r.fulfill(json=SUG))
     page.route("**/api/intake/parse-text", lambda r: r.fulfill(json={
         "state": {"services": ["PRESSURE_VESSEL"], "material_grade": "S355J2", "design_pressure_bar": 16},
         "provenance": {"material_grade": "nl_text", "design_pressure_bar": "nl_text"},
@@ -139,6 +127,14 @@ def test_readiness_updates_and_quick_reply_sets_field(page, live_server):
     chip.click()
     expect(page.get_by_test_id("fld-material_grade")).to_have_value("S355J2")
     expect(page.get_by_test_id("fb-material_grade")).to_have_count(0)
+
+
+def test_readiness_transitions_after_filling_required(page, live_server):
+    page.goto(f"{live_server}/demo")
+    meter = page.get_by_test_id("readiness")
+    expect(meter).to_have_attribute("data-readiness", "INCOMPLETE")
+    fill_form(page, ["cad_model", "load_cases", "material_spec", "boundary_conditions"])
+    expect(meter).to_have_attribute("data-readiness", re.compile("BUDGETARY_READY|FIXED_QUOTE_READY"))
 
 
 def test_assume_toggle_shows_assumption(page, live_server):
@@ -164,19 +160,20 @@ def test_paste_text_fills_form_with_badge(page, live_server):
 
 
 def test_advisor_add_to_scope(page, live_server):
-    mock_new_endpoints(page)
     bodies = []
     page.on("request", lambda r: bodies.append(r.post_data) if r.url.endswith("/api/inquiries") and r.method == "POST" else None)
     page.goto(f"{live_server}/demo")
     page.get_by_test_id("service-FEA_STATIC").check()
     add = page.get_by_test_id("advisor-add-0")
+    expect(add).to_be_visible()
     expect(add).to_have_text("+ Add to scope")
     add.click()
     expect(add).to_have_text("Added")
     fill_form(page, ["cad_model", "load_cases", "material_spec", "boundary_conditions"])
     page.get_by_test_id("submit").click()
     expect(page.get_by_test_id("result")).to_be_visible()
-    assert "Check weld fatigue class" in bodies[0]
+    sent = json.loads(bodies[0])
+    assert len(sent["extra_scope"]) == 1 and sent["extra_scope"][0]
 
 
 def test_review_has_print_button_and_policy_marks(page, live_server):

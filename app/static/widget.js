@@ -13,9 +13,9 @@ const T = {
   ready: { INCOMPLETE: "Incomplete", BUDGETARY_READY: "Budgetary estimate possible", FIXED_QUOTE_READY: "Fixed quote possible" },
   sev: { blocker: "Needed", warning: "Check", suggestion: "Tip" },
   paste: "Describe it in your own words", pasteHint: "Paste an email or a short brief. We fill the form from it and you can correct everything.",
-  pasteBtn: "Fill the form from my text", drawing: "Upload a drawing (PDF, PNG or JPG, up to 7 MB)",
+  pasteBtn: "Fill the form from my text", drawing: "Upload a drawing (PDF, PNG or JPG, up to 5.5 MB)",
   working: "Reading...", filled: "Form updated. Please check the highlighted fields.", parseErr: "Could not read that. Please fill the form by hand.",
-  tooBig: "That file is larger than 7 MB.", badType: "Please upload a PDF, PNG or JPG file.",
+  tooBig: "Drawing too large \u2014 max 5.5 MB", full: "Maximum of 10 scope items reached.", sug: (n) => `${n} suggestion${n === 1 ? "" : "s"}`, badType: "Please upload a PDF, PNG or JPG file.",
   fromText: "from your text", fromDrawing: "from drawing", hints: "Suggestions from your input:",
   adv: "Similar past projects", advHint: "Anonymised ideas from comparable work. Add what applies to your scope.",
   advEmpty: "Tick a service to see ideas from similar projects.", add: "+ Add to scope", added: "Added",
@@ -265,38 +265,45 @@ class InquiryWidget extends HTMLElement {
     const bar = m.querySelector(".bar");
     bar.setAttribute("aria-valuenow", String(v.completion_pct));
     bar.firstChild.style.width = v.completion_pct + "%";
+    const keep = this.root.activeElement && this.root.activeElement.getAttribute("data-testid");
     this.fb.replaceChildren(...(v.feedback || []).map((x) => {
       const li = el("li", { "data-testid": "fb-" + x.field }, el("span", { class: "sev " + x.severity }, T.sev[x.severity] || x.severity), x.message);
       if ((x.quick_replies || []).length) {
         const chips = el("div", { class: "chips" });
-        for (const q of x.quick_replies) {
-          const b = el("button", { type: "button", class: "chip" }, q.label);
+        x.quick_replies.forEach((q, n) => {
+          const b = el("button", { type: "button", class: "chip", "data-testid": `qr-${x.field}-${n}` }, q.label);
           b.onclick = () => this.quick(q);
           chips.append(b);
-        }
+        });
         li.append(chips);
       }
       return li;
     }));
+    if (keep && keep.startsWith("qr-")) { const n = this.root.querySelector(`[data-testid="${keep}"]`); if (n) n.focus(); }
   }
 
   quick(q) {
     if (q.assume) this.toggleAssume(q.field, true);
     else this.set(q.field, q.value);
     this.render();
+    const t = this.root.querySelector(`[data-testid="${q.assume ? "assume-" : "fld-"}${q.field}"]`) || this.root.querySelector(`[data-testid="assume-${q.field}"]`);
+    if (t) t.focus();
     this.validate(); this.advise();
   }
 
   paintAdvisor() {
     if (!this.adv) return;
+    this.advN.textContent = this.sug.length ? T.sug(this.sug.length) : "";
+    const full = this.s.extra.length >= 10;
+    this.advNote.textContent = full ? T.full : "";
     this.adv.replaceChildren(...(this.sug.length ? this.sug.map((x, i) => {
-      const done = this.s.extra.includes(x.text);
+      const text = x.text.slice(0, 200), done = this.s.extra.includes(text);
       const b = el("button", { type: "button", class: "chip", "data-testid": "advisor-add-" + i }, done ? T.added : T.add);
-      b.disabled = done;
+      b.disabled = done || full;
       b.onclick = () => {
         if (this.s.extra.length >= 10) return;
-        this.s.extra.push(x.text);
-        b.textContent = T.added; b.disabled = true;
+        this.s.extra.push(text);
+        this.paintAdvisor();
       };
       return el("li", { "data-testid": "advisor-item" }, x.text, b);
     }) : [el("li", T.advEmpty)]));
@@ -304,12 +311,14 @@ class InquiryWidget extends HTMLElement {
 
   applyParsed(d) {
     const s = this.s, st = d.state || {};
-    for (const k of ["services", "standards", "inputs", "deliverables"]) if (Array.isArray(st[k])) s[k] = new Set(st[k]);
-    for (const k of ["company", "country", "description", "urgency"]) if (st[k]) s[k] = st[k];
-    for (const f of this.fields) if (f.code !== "pressure_standard" && st[f.code] !== undefined && st[f.code] !== null && st[f.code] !== "") s.v[f.code] = st[f.code];
-    if (Array.isArray(st.assume)) s.assume = new Set(st.assume);
+    for (const k of ["services", "standards", "inputs", "deliverables"]) if (Array.isArray(st[k])) st[k].forEach((c) => s[k].add(c));
+    for (const k of ["company", "country", "description", "urgency"]) if (st[k] && (!s[k] || (k === "urgency" && s[k] === "standard"))) s[k] = st[k];
+    // never overwrite what the user entered themselves
+    const mine = (c) => s.prov[c] === "user_form";
+    for (const f of this.fields) if (f.code !== "pressure_standard" && !mine(f.code) && st[f.code] !== undefined && st[f.code] !== null && st[f.code] !== "") s.v[f.code] = st[f.code];
+    if (Array.isArray(st.assume)) st.assume.forEach((c) => { if (!mine(c) || s.assume.has(c)) s.assume.add(c); });
     if (Array.isArray(st.extra_scope)) s.extra = [...st.extra_scope];
-    Object.assign(s.prov, d.provenance || {});
+    for (const [c, v] of Object.entries(d.provenance || {})) if (!mine(c)) s.prov[c] = v;
     this.hints = d.hints || [];
     this.parseMsg = T.filled;
     this.render();
@@ -321,9 +330,12 @@ class InquiryWidget extends HTMLElement {
     if (this.stat) this.stat.textContent = T.working;
     try {
       const r = await fetch(this.api + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, current: this.payload() }) });
-      if (!r.ok) throw new Error(r.status);
+      if (!r.ok) {
+        const d = await r.json().catch(() => ({}));
+        throw new Error(r.status === 413 ? T.tooBig : typeof d.detail === "string" ? d.detail : "");
+      }
       this.applyParsed(await r.json());
-    } catch { this.parseMsg = T.parseErr; if (this.stat) this.stat.textContent = T.parseErr; }
+    } catch (e) { this.parseMsg = e.message || T.parseErr; if (this.stat) this.stat.textContent = this.parseMsg; }
   }
 
   tell() {
@@ -349,7 +361,7 @@ class InquiryWidget extends HTMLElement {
     const mime = f.type || ({ pdf: "application/pdf", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg" })[f.name.split(".").pop().toLowerCase()];
     const msg = (m) => { this.parseMsg = m; this.stat.textContent = m; input.value = ""; };
     if (!["application/pdf", "image/png", "image/jpeg"].includes(mime)) return msg(T.badType);
-    if (f.size > 7 * 1024 * 1024) return msg(T.tooBig);
+    if (f.size > 5.5 * 1024 * 1024) return msg(T.tooBig);
     const rd = new FileReader();
     rd.onload = () => this.parse("/api/intake/parse-drawing", { filename: f.name.slice(0, 120), mime, data_b64: String(rd.result).split(",")[1] || "" });
     rd.onerror = () => msg(T.parseErr);
@@ -420,8 +432,10 @@ class InquiryWidget extends HTMLElement {
     form.append(this.box);
     form.onsubmit = (e) => { e.preventDefault(); this.submit(); };
 
-    this.adv = el("ul", { "data-testid": "advisor-list", "aria-live": "polite" });
-    const side = el("aside", { class: "side", "data-testid": "advisor", "aria-label": t.adv }, el("h2", t.adv), el("div", { class: "hint" }, t.advHint), this.adv);
+    this.adv = el("ul", { "data-testid": "advisor-list" });
+    this.advN = el("div", { role: "status", "aria-live": "polite", style: "position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden" });
+    this.advNote = el("div", { class: "hint", "data-testid": "advisor-full" });
+    const side = el("aside", { class: "side", "data-testid": "advisor", "aria-label": t.adv }, el("h2", t.adv), el("div", { class: "hint" }, t.advHint), this.advN, this.advNote, this.adv);
     this.root.replaceChildren(el("style", CSS), el("div", { class: "layout" }, form, side));
     this.paintMeter(); this.paintAdvisor();
   }
@@ -429,12 +443,7 @@ class InquiryWidget extends HTMLElement {
   async submit() {
     if (this.sending) return;
     const s = this.s;
-    const body = { name: s.name, email: s.email, company: s.company, country: s.country,
-      services: [...s.services], standards: [...s.standards], inputs: [...s.inputs], deliverables: [...s.deliverables],
-      urgency: s.urgency, description: s.description, consent: s.consent,
-      website: this.hp ? this.hp.value : "" };
-    const p = this.payload();
-    for (const k of Object.keys(p)) if (!(k in body) || ["assume", "provenance", "extra_scope"].includes(k)) body[k] = p[k];
+    const body = { ...this.payload(), name: s.name, email: s.email, consent: s.consent, website: this.hp ? this.hp.value : "" };
     this.sending = true; this.bad = new Set(); this.result = null;
     this.render();
     try {

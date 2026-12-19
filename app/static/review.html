@@ -109,7 +109,7 @@ async function loadList() {
   } catch (e) { $("list").hidden = true; $("msg").textContent = e.message; }
 }
 
-function buildPrint(q, dr) {
+function buildPrint(q, dr, r, p) {
   const qt = dr.quote, pr = $("print");
   const rows = qt.line_items.map((li) => el("tr", null, td(li.task), td(li.hours, "n"), td(li.rate, "n"), td(eur(li.amount), "n")));
   pr.replaceChildren(
@@ -120,7 +120,10 @@ function buildPrint(q, dr) {
         el("tr", null, el("td", { colspan: "3" }, "Subtotal"), td(eur(qt.subtotal), "n")),
         el("tr", null, el("td", { colspan: "3" }, `Urgency surcharge ${Math.round(qt.urgency_surcharge_pct * 100)}%`), td(eur(qt.total - qt.subtotal), "n")),
         el("tr", null, el("th", { colspan: "3" }, "Total (EUR)"), el("th", { class: "n" }, eur(qt.total))))),
-    el("h2", "Assumptions"), list(qt.assumptions), el("h2", "Exclusions"), list(qt.exclusions),
+    el("h2", "Assumptions"), list(qt.assumptions),
+    ...(r.two_phase ? [el("p", "Two-phase offer: a feasibility phase first, then the full calculation.")] : []),
+    ...((p.extra_scope || []).length ? [el("h2", "Additional scope requested"), list(p.extra_scope)] : []),
+    el("h2", "Exclusions"), list(qt.exclusions),
     el("div", { class: "draft" }, "Draft \u2014 requires engineer approval"),
     el("div", { class: "sig" }, el("div", "Engineer approval (name, signature)"), el("div", "Date")));
 }
@@ -153,7 +156,7 @@ async function showDetail(id) {
       out.push(el("h2", "Assumptions"), list(qt.assumptions), el("h2", "Exclusions"), list(qt.exclusions));
       if ((p.extra_scope || []).length) out.push(el("h2", "Extra scope requested"), list(p.extra_scope));
       const pb = el("button", { type: "button", class: "print", "data-testid": "print-quote" }, "Print quote");
-      pb.onclick = () => { buildPrint(q, dr); window.print(); };
+      pb.onclick = () => { buildPrint(q, dr, r, p); window.print(); };
       out.push(pb);
       out.push(el("h2", "Engineer checklist"), list(dr.checklist.map((c) => `${c.step} (${c.role})`)));
     } else out.push(el("p", "No draft (request declined or out of scope)."));
