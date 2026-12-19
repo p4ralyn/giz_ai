@@ -16,6 +16,20 @@ def test_consent_required(make_inquiry):
         make_inquiry(consent=False)
 
 
+def test_consent_strict(make_inquiry):
+    for v in ("yes", 1):
+        with pytest.raises(ValidationError):
+            make_inquiry(consent=v)
+
+
+def test_nan_total_fails_validation(make_inquiry):
+    from app.validator import validate
+
+    d = {"internal_summary": "s", "customer_feedback": "f", "checklist": [],
+         "quote": {"line_items": [], "subtotal": 0.0, "urgency_surcharge_pct": 0.0, "total": float("nan")}}
+    assert validate(d, make_inquiry(), [], [])[0].startswith("schema:")
+
+
 def test_bad_email_rejected(make_inquiry):
     with pytest.raises(ValidationError):
         make_inquiry(email="not-an-email")

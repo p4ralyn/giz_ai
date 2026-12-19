@@ -2,7 +2,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 
 from app.catalog import DELIVERABLES, INPUTS, RATES, SERVICES, STANDARDS
 
@@ -20,7 +20,7 @@ class InquiryIn(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     name: str = Field(min_length=1, max_length=100)
-    email: str
+    email: str = Field(max_length=254)
     company: str = Field(default="", max_length=100)
     country: str = Field(default="", max_length=60)
     services: list[ServiceCode] = []
@@ -29,9 +29,9 @@ class InquiryIn(BaseModel):
     deliverables: list[DeliverableCode] = []
     urgency: Literal["standard", "express", "urgent"] = "standard"
     description: str = Field(min_length=10, max_length=3000)
-    consent: bool
+    consent: StrictBool
     language: Literal["en", "de"] = "en"
-    website: str = ""  # honeypot
+    website: str = Field(default="", max_length=200)  # honeypot
 
     @field_validator("email")
     @classmethod
@@ -54,6 +54,8 @@ class InquiryIn(BaseModel):
 
 
 class LineItem(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+
     task: str
     service: ServiceCode
     role: Role
@@ -64,6 +66,8 @@ class LineItem(BaseModel):
 
 
 class Quote(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+
     line_items: list[LineItem]
     subtotal: float
     urgency_surcharge_pct: float
