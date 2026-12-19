@@ -1,6 +1,7 @@
 import json
 
-from app.catalog import RATES, SURCHARGE, label
+from app import policy
+from app.catalog import label
 from app.models import AgentDraft, DraftContext
 
 
@@ -24,7 +25,7 @@ def build_prompt(ctx: DraftContext) -> str:
 
 Language: internal_summary in English (3-6 sentences, for engineers, no customer name, email or phone). customer_feedback in {lang}.
 
-Rate card (EUR/h): {json.dumps(RATES)}. Urgency "{inq.urgency}" surcharge: {SURCHARGE[inq.urgency]} (urgency_surcharge_pct). currency must be "EUR".
+{policy.prompt_rules(inq.urgency)}
 The rate card is only for quote line items: never mention money, rates, currency or quote ids in customer_feedback. The customer's name may be used only for the greeting in customer_feedback, never in internal_summary.
 
 Retrieved historical quotes (JSON):
@@ -33,7 +34,6 @@ Retrieved historical quotes (JSON):
 Rules:
 - Base every line item on a retrieved quote's line items and cite its id in source_quote_ids (only ids listed above).
 - Cover exactly the requested services: {', '.join(inq.services)}. No line items for other services.
-- Use the card rate for each role; amount = hours x rate; subtotal = sum of amounts; total = subtotal x (1 + surcharge). Each line 0.5-80 hours; total hours close to the retrieved quotes.
 - Checklist must contain an engineer review step.
 - customer_feedback: polite, no prices, no currency, no quote ids. Greet with the customer's full name only (e.g. "Dear Anna Test," / "Guten Tag Anna Test,"); never guess gender or add titles like Mr/Ms/Herr/Frau. Do not claim to have reviewed files: the customer has only ticked which inputs they can send. {missing}
 - internal_summary must not contain email addresses or phone numbers.
