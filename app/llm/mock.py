@@ -1,6 +1,7 @@
 """Deterministic offline drafter. Always passes the validator."""
 from app import policy
 from app.catalog import label
+from app.intake import assess
 from app.models import DraftContext
 
 _HI = "Dear {name},\n\nThank you for your inquiry."
@@ -45,7 +46,7 @@ class MockClient:
             "quote": {
                 "line_items": items, "subtotal": sub, "urgency_surcharge_pct": pct,
                 "total": total, "currency": "EUR",
-                "assumptions": ["Customer inputs are complete and accurate", "One review round included", "Standard tools and methods apply"],
+                "assumptions": ["Customer inputs are complete and accurate", "One review round included", "Standard tools and methods apply", *assess(inq).assumptions],
                 "exclusions": ["Physical testing", "Manufacturing drawings", "Third-party certification fees"],
             },
             "checklist": [
@@ -56,3 +57,6 @@ class MockClient:
                 {"step": "Write calculation report", "role": "documentation"},
             ],
         }
+
+    def extract_json(self, prompt, schema, file_bytes=None, mime=None):
+        return None  # offline: callers fall back to rule-based extraction

@@ -11,14 +11,17 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 
 from app.agent import THANKS, get_client, run_pipeline
-from app.catalog import DELIVERABLES, INPUTS, SERVICES, STANDARDS, label
+from app.catalog import DELIVERABLES, FIELDS, INPUTS, SERVICES, STANDARDS, label
 from app.config import Settings, load_settings
 from app.db import connect, get_inquiry, init_db, list_inquiries, load_quotes, save_inquiry
 from app.models import InquiryIn, InquiryResponse
+from app.routes import advisor, ingest, intake
 
 log = logging.getLogger(__name__)
 STATIC = Path(__file__).parent / "static"
 MAX_BODY = 20_000
+BIG_BODY = 8_000_000
+BODY_CAPS = {"/api/intake/parse-drawing": BIG_BODY, "/api/admin/quotes/import": BIG_BODY}
 SEC_HEADERS = {"X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"}
 ADMIN_MAX_FAILS = 5
 URGENCY = [
@@ -32,7 +35,7 @@ class _TooLarge(BaseException):  # not Exception: FastAPI turns body-read Except
 
 
 class SizeGuard:
-    """Pure ASGI: reject bodies > MAX_BODY by Content-Length and by counting streamed (chunked) bytes."""
+    """Pure ASGI: reject bodies > the per-path cap (MAX_BODY by default) by Content-Length and by counting streamed (chunked) bytes."""
 
     def __init__(self, app):
         self.app = app
@@ -40,10 +43,10 @@ class SizeGuard:
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
-        code = None
+        code, cap = None, BODY_CAPS.get(scope["path"], MAX_BODY)
         try:
             cl = dict(scope["headers"]).get(b"content-length")
-            if cl is not None and int(cl) > MAX_BODY:
+            if cl is not None and int(cl) > cap:
                 code = 413
         except ValueError:
             code = 400
@@ -54,7 +57,7 @@ class SizeGuard:
             msg = await receive()
             if msg["type"] == "http.request":
                 seen += len(msg.get("body", b""))
-                if seen > MAX_BODY:
+                if seen > cap:
                     raise _TooLarge
             return msg
 
@@ -91,7 +94,8 @@ def create_app(settings: Settings | None = None, client=None) -> FastAPI:
     hits: dict[str, deque] = defaultdict(deque)  # ponytail: in-memory, single-process ceiling
 
     app = FastAPI(title="Engineering Inquiry Tool")
-    app.state.settings, app.state.client, app.state.conn = settings, client, conn
+    app.state.settings, app.state.client, app.state.conn, app.state.quotes = settings, client, conn, quotes
+    app.state.db_lock = db_lock
     app.add_middleware(SizeGuard)
     app.add_middleware(  # added last = outermost, so 400/413 responses still carry CORS headers
         CORSMiddleware,
@@ -121,6 +125,10 @@ def create_app(settings: Settings | None = None, client=None) -> FastAPI:
             hits[key].append(time.monotonic())
             raise HTTPException(401, "Unauthorized")
 
+    app.state.throttle = throttle
+    for r in (intake.router, advisor.router, ingest.router):
+        app.include_router(r)
+
     @app.get("/api/health")
     def health():
         return {"status": "ok", "llm_mode": client.name}
@@ -133,6 +141,8 @@ def create_app(settings: Settings | None = None, client=None) -> FastAPI:
             "standards": [{"code": c, "label": v} for c, v in STANDARDS.items()],
             "deliverables": _coded(DELIVERABLES),
             "urgency": URGENCY,
+            "fields": [{"code": c, **{k: f[k] for k in ("label", "pillar", "kind", "options", "services", "unit") if k in f}}
+                       for c, f in FIELDS.items()],
         }
 
     @app.post("/api/inquiries", response_model=InquiryResponse)
@@ -141,7 +151,7 @@ def create_app(settings: Settings | None = None, client=None) -> FastAPI:
         if inq.website.strip():  # honeypot: ack, store nothing
             return InquiryResponse(inquiry_id=0, status="ready_for_review", customer_message=THANKS, missing_inputs=[])
         try:
-            result = run_pipeline(inq, quotes, client)
+            result = run_pipeline(inq, app.state.quotes, client)
             with db_lock:
                 iid = save_inquiry(conn, inq.model_dump(), result.status, result.record(), result.llm_mode, result.fallback_used)
         except Exception:
@@ -152,6 +162,8 @@ def create_app(settings: Settings | None = None, client=None) -> FastAPI:
             status=result.status,
             customer_message=result.customer_message,
             missing_inputs=result.missing_labels,
+            readiness=result.readiness,
+            assumptions=result.assumptions,
         )
 
     @app.get("/api/inquiries", dependencies=[Depends(admin)])
@@ -169,7 +181,7 @@ def create_app(settings: Settings | None = None, client=None) -> FastAPI:
 
     @app.get("/api/historical-quotes", dependencies=[Depends(admin)])
     def historical():
-        return quotes
+        return app.state.quotes
 
     @app.get("/", include_in_schema=False)
     def root():

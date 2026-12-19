@@ -1,26 +1,26 @@
 import re
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints, field_validator
 
-from app.catalog import DELIVERABLES, INPUTS, RATES, SERVICES, STANDARDS
+from app.catalog import DELIVERABLES, FIELDS, INPUTS, RATES, SERVICES, STANDARDS
 
 # Literal types are built from catalog keys so they never drift.
 ServiceCode = Literal[tuple(SERVICES)]
 InputCode = Literal[tuple(INPUTS)]
 StandardCode = Literal[tuple(STANDARDS)]
 DeliverableCode = Literal[tuple(DELIVERABLES)]
+FieldCode = Literal[tuple(FIELDS)]
 Role = Literal[tuple(RATES)]
 
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
-class InquiryIn(BaseModel):
+class IntakeFields(BaseModel):
+    """Shared field definitions for the full inquiry and the partial draft."""
     model_config = ConfigDict(str_strip_whitespace=True)
 
-    name: str = Field(min_length=1, max_length=100)
-    email: str = Field(max_length=254)
     company: str = Field(default="", max_length=100)
     country: str = Field(default="", max_length=60)
     services: list[ServiceCode] = []
@@ -28,6 +28,32 @@ class InquiryIn(BaseModel):
     inputs: list[InputCode] = []
     deliverables: list[DeliverableCode] = []
     urgency: Literal["standard", "express", "urgent"] = "standard"
+    material_grade: str = Field(default="", max_length=60)
+    load_case_bucket: Literal["1_2", "3_5", "6_plus"] | None = None
+    load_summary: str = Field(default="", max_length=500)
+    design_pressure_bar: float | None = Field(default=None, ge=0, le=1000)
+    design_temp_c: float | None = Field(default=None, ge=-273, le=1500)
+    fluid_medium: str = Field(default="", max_length=80)
+    corrosion_allowance_mm: float | None = Field(default=None, ge=0, le=50)
+    frequency_range_hz: str = Field(default="", max_length=60)
+    target_load_cycles: str = Field(default="", max_length=60)
+    thermal_regime: Literal["steady", "transient"] | None = None
+    support_description: str = Field(default="", max_length=300)
+    nonlinear_contact: bool | None = None
+    deliverable_level: Literal["feasibility", "standard", "auditable"] | None = None
+    assume: list[FieldCode] = []
+    provenance: dict[str, Literal["user_form", "nl_text", "vision_drawing"]] = {}
+    extra_scope: list[Annotated[str, StringConstraints(max_length=200)]] = Field(default=[], max_length=10)
+
+    @field_validator("services", "standards", "inputs", "deliverables", "assume")
+    @classmethod
+    def _dedupe(cls, v: list) -> list:
+        return list(dict.fromkeys(v))
+
+
+class InquiryIn(IntakeFields):
+    name: str = Field(min_length=1, max_length=100)
+    email: str = Field(max_length=254)
     description: str = Field(min_length=10, max_length=3000)
     consent: StrictBool
     website: str = Field(default="", max_length=200)  # honeypot
@@ -46,10 +72,13 @@ class InquiryIn(BaseModel):
             raise ValueError("consent required")
         return v
 
-    @field_validator("services", "standards", "inputs", "deliverables")
-    @classmethod
-    def _dedupe(cls, v: list) -> list:
-        return list(dict.fromkeys(v))
+
+class IntakeDraft(IntakeFields):
+    """Partial inquiry for live validation / advisor / parsing: contact fields optional, no honeypot."""
+    name: str = Field(default="", max_length=100)
+    email: str = Field(default="", max_length=254)
+    description: str = Field(default="", max_length=3000)
+    consent: bool = False
 
 
 class LineItem(BaseModel):
@@ -93,6 +122,8 @@ class InquiryResponse(BaseModel):
     status: Literal["out_of_scope", "needs_info", "ready_for_review"]
     customer_message: str
     missing_inputs: list[str]
+    readiness: str = "INCOMPLETE"
+    assumptions: list[str] = []
 
 
 @dataclass

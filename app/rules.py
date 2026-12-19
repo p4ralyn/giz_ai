@@ -1,8 +1,8 @@
 """Deterministic scope gate and missing-input check."""
 import re
 
-from app.catalog import (DESCRIPTION_MIN_DETAIL, ENGINEERING_KEYWORDS, INPUTS,
-                         OUT_OF_SCOPE_KEYWORDS, PRESSURE_STANDARDS, SERVICES)
+from app.catalog import ENGINEERING_KEYWORDS, OUT_OF_SCOPE_KEYWORDS, SERVICES
+from app.intake import assess
 from app.models import InquiryIn
 
 
@@ -25,10 +25,4 @@ def is_in_scope(inq: InquiryIn) -> bool:
 
 
 def missing_inputs(inq: InquiryIn) -> list[str]:
-    needed = {i for s in inq.services for i in SERVICES[s]["required"]}
-    out = [i for i in INPUTS if i in needed and i not in inq.inputs]
-    if "PRESSURE_VESSEL" in inq.services and not PRESSURE_STANDARDS & set(inq.standards):
-        out.append("pressure_standard")
-    if len(inq.description.strip()) < DESCRIPTION_MIN_DETAIL:
-        out.append("project_description")
-    return out
+    return assess(inq).missing

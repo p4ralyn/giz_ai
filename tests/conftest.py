@@ -18,6 +18,8 @@ def make_inquiry():
             urgency="standard",
             description="Static strength check of a welded bracket under two load cases.",
             consent=True,
+            load_case_bucket="1_2",
+            deliverable_level="standard",
         )
         data.update(overrides)
         return InquiryIn(**data)

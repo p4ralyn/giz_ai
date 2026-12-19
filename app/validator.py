@@ -3,7 +3,9 @@ import re
 
 from pydantic import ValidationError
 
+from app import policy
 from app.catalog import label
+from app.intake import assess
 from app.models import AgentDraft, InquiryIn
 from app.policy import LINE_HOURS, RATES, SURCHARGE, TOL, hours_band
 _PRICE = re.compile(r"€|\bEUR\b|\$|\beuro?s?\b|\bHQ-\d", re.I)
@@ -29,6 +31,9 @@ def validate(draft: dict, inq: InquiryIn, retrieved: list[dict], missing: list[s
     v: list[str] = []
     q = d.quote
     ids = {r["id"] for r in retrieved}
+    adj = policy.adjustments(inq)
+    adj_keys = [(a["task"], a["service"], a["role"], a["hours"]) for a in adj]
+    nonpolicy_hours = 0.0
 
     # rules 2, 4, 6 (per line)
     for i, li in enumerate(q.line_items, 1):
@@ -36,6 +41,11 @@ def validate(draft: dict, inq: InquiryIn, retrieved: list[dict], missing: list[s
             v.append(f"rate: line {i} role {li.role} rate {li.rate:g} != {RATES[li.role]}")
         if abs(li.amount - li.hours * li.rate) > TOL:
             v.append(f"arithmetic: line {i} amount {li.amount:g} != hours {li.hours:g} x rate {li.rate:g}")
+        if "POLICY" in li.source_quote_ids:  # only the exact lines policy.adjustments produces
+            if li.source_quote_ids != ["POLICY"] or (li.task, li.service, li.role, li.hours) not in adj_keys:
+                v.append(f"grounding: line {i} claims POLICY but is not a policy adjustment")
+            continue
+        nonpolicy_hours += li.hours
         if not li.source_quote_ids:
             v.append(f"grounding: line {i} cites no source quote")
         for sid in li.source_quote_ids:
@@ -68,9 +78,14 @@ def validate(draft: dict, inq: InquiryIn, retrieved: list[dict], missing: list[s
     # rule 6 total-hours band
     if band := hours_band(inq.services, retrieved):
         lo, hi = band
-        hours = sum(li.hours for li in q.line_items)
+        hours = nonpolicy_hours
         if not lo <= hours <= hi:
             v.append(f"hours: total {hours:g} outside plausible band {lo:g}-{hi:g}")
+
+    # rule 10 intake assumptions recorded
+    for a in assess(inq).assumptions:
+        if a not in q.assumptions:
+            v.append(f"assumptions: intake assumption missing from quote: '{a}'")
 
     # rule 7 checklist
     if not any("review" in c.step.lower() for c in d.checklist):

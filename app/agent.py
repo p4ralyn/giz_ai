@@ -1,14 +1,17 @@
 """Pipeline: scope -> infer -> missing -> retrieve -> draft (retry, mock fallback) -> validate."""
+import copy
 import logging
 from dataclasses import asdict, dataclass, field
 
-from app.catalog import SERVICES, label
+from app import policy, risk
+from app.catalog import SERVICES
 from app.config import Settings
 from app.llm.gemini import GeminiClient
 from app.llm.mock import MockClient
 from app.models import DraftContext, InquiryIn
 from app.retrieval import retrieve
-from app.rules import _has, is_in_scope, missing_inputs
+from app.intake import assess
+from app.rules import _has, is_in_scope
 from app.validator import validate
 
 log = logging.getLogger(__name__)
@@ -28,6 +31,11 @@ class PipelineResult:
     services: list[str] = field(default_factory=list)
     customer_message: str = ""
     missing_labels: list[str] = field(default_factory=list)
+    readiness: str = "INCOMPLETE"
+    assumptions: list[str] = field(default_factory=list)
+    feedback: list[dict] = field(default_factory=list)
+    two_phase: bool = False
+    risk_flags: list[str] = field(default_factory=list)
 
     def record(self) -> dict:
         return asdict(self)
@@ -47,6 +55,27 @@ def _infer_services(inq: InquiryIn, quotes: list[dict]) -> list[str]:
     return hits or (list(top[0]["services"]) if top else [])
 
 
+_TWO_PHASE_NOTE = "Two-phase offer: phase 1 feasibility on the rough sketch, phase 2 auditable verification once geometry and loads are confirmed"
+_TWO_PHASE_STEP = {"step": "Prepare two-phase offer (feasibility first, auditable verification second)", "role": "senior_engineer"}
+
+
+def _apply_policy(draft: dict, inq: InquiryIn, intake) -> dict:
+    """Code, not the model, adds adjustment lines, recomputes totals and records assumptions."""
+    draft = copy.deepcopy(draft)
+    try:
+        q = draft["quote"]
+        items = [li for li in q["line_items"] if li.get("source_quote_ids") != ["POLICY"]] + policy.adjustments(inq, intake)
+        sub, pct, total = policy.totals([li["amount"] for li in items], inq.urgency)
+        q.update(line_items=items, subtotal=sub, urgency_surcharge_pct=pct, total=total)
+        extra = [*intake.assumptions, *([_TWO_PHASE_NOTE] if intake.two_phase else [])]
+        q["assumptions"] = list(dict.fromkeys([*q.get("assumptions", []), *extra]))
+        if intake.two_phase:
+            draft["checklist"] = [*draft["checklist"], _TWO_PHASE_STEP]
+    except (KeyError, TypeError, AttributeError):
+        pass  # malformed draft: the validator reports it
+    return draft
+
+
 def run_pipeline(inq: InquiryIn, quotes: list[dict], client) -> PipelineResult:
     if not is_in_scope(inq):
         return PipelineResult(
@@ -54,14 +83,15 @@ def run_pipeline(inq: InquiryIn, quotes: list[dict], client) -> PipelineResult:
             fallback_used=False, fallback_reason=None, attempts=0, customer_message=_DECLINE,
         )
     eff = inq if inq.services else inq.model_copy(update={"services": _infer_services(inq, quotes)})
-    missing = missing_inputs(eff)
+    intake = assess(eff)
+    missing = intake.missing
     retrieved = retrieve(eff, quotes) if quotes else []
     viol: list[str] = []
     draft, attempts, reason, fallback = None, 0, "", False
     for _ in range(1 if isinstance(client, MockClient) else 2):  # mock is deterministic: no retry
         attempts += 1
         try:
-            draft = client.generate_draft(DraftContext(eff, retrieved, missing, viol))
+            draft = _apply_policy(client.generate_draft(DraftContext(eff, retrieved, missing, viol)), eff, intake)
         except Exception as e:  # client error/timeout/429: no retry, straight to mock
             reason = f"{client.name} error: {str(e) or type(e).__name__}"[:200]
             fallback = True
@@ -72,7 +102,7 @@ def run_pipeline(inq: InquiryIn, quotes: list[dict], client) -> PipelineResult:
         reason = f"validation failed twice: {viol[0]}"
     fallback = fallback or bool(viol)
     if fallback:
-        draft = MockClient().generate_draft(DraftContext(eff, retrieved, missing))
+        draft = _apply_policy(MockClient().generate_draft(DraftContext(eff, retrieved, missing)), eff, intake)
         viol = validate(draft, eff, retrieved, missing)
         if viol:
             reason += "; draft still invalid — engineer must prepare quote manually"
@@ -81,7 +111,8 @@ def run_pipeline(inq: InquiryIn, quotes: list[dict], client) -> PipelineResult:
         status="needs_info" if missing else "ready_for_review", missing=missing, retrieved_ids=[r["id"] for r in retrieved],
         draft=draft, violations=viol, llm_mode=client.name, fallback_used=fallback, fallback_reason=reason if fallback else None,
         attempts=attempts, services=eff.services, customer_message=draft["customer_feedback"],
-        missing_labels=[label(c) for c in missing],
+        missing_labels=intake.missing_labels, readiness=intake.readiness, assumptions=intake.assumptions,
+        feedback=intake.feedback, two_phase=intake.two_phase, risk_flags=risk.flags(retrieved),
     )
 
 

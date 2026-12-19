@@ -40,5 +40,40 @@ def prompt_rules(urgency: str) -> str:
         "- Use the card rate for each role; amount = hours x rate; subtotal = sum of amounts; total = subtotal x (1 + surcharge); "
         f"arithmetic must be exact to within {TOL}.\n"
         f"- Each line {lo:g}-{hi:g} hours; total hours must stay within {BAND[0]:.0%}-{BAND[1]:.0%} of the precedents' range "
-        "(per requested service, the min and max of that service's hours across the retrieved quotes, summed)."
+        "(per requested service, the min and max of that service's hours across the retrieved quotes, summed).\n"
+        "- Do NOT add line items for CAD reconstruction, extra load cases, nonlinear contact or auditable documentation, and never cite POLICY: "
+        "the system adds those lines itself. Do not mention these adjustments in assumptions either."
     )
+
+
+def is_auditable(inq) -> bool:
+    return inq.deliverable_level == "auditable" or "authority_verification" in inq.deliverables
+
+
+def needs_cad_rebuild(inq) -> bool:
+    have = set(inq.inputs)
+    return bool(have & {"drawings_2d", "sketch"}) and not have & {"cad_model", "existing_fea"}
+
+
+def adjustments(inq, intake=None) -> list[dict]:
+    """Fixed, explicit effort lines the code (not the model) adds. intake reserved for future rules."""
+    if not inq.services:
+        return []
+
+    def svc(*prefs):
+        return next((s for s in inq.services if s in prefs), inq.services[0])
+
+    rows = []
+    if needs_cad_rebuild(inq):
+        rows.append(("3D CAD reconstruction from 2D drawings / sketch", svc(), "engineer", 6))
+    if inq.load_case_bucket in ("3_5", "6_plus"):
+        rows.append(("Additional load cases", svc("FEA_STATIC", "STEEL_EC3", "FATIGUE"), "engineer", 8 if inq.load_case_bucket == "3_5" else 20))
+    if inq.nonlinear_contact:
+        rows.append(("Nonlinear contact modelling", svc("FEA_STATIC"), "senior_engineer", 10))
+    if is_auditable(inq):
+        rows.append(("Auditable documentation", svc(), "documentation", 8))
+        rows.append(("Verification review for authority submission", svc(), "senior_engineer", 4))
+    return [
+        {"task": t, "service": s, "role": r, "hours": h, "rate": RATES[r], "amount": amount(r, h), "source_quote_ids": ["POLICY"]}
+        for t, s, r, h in rows
+    ]

@@ -45,6 +45,12 @@ Name: {_esc(inq.name)}
 Urgency: {inq.urgency}
 Standards: {', '.join(inq.standards)}
 Inputs provided: {', '.join(inq.inputs)}
+Material grade: {_esc(inq.material_grade)}
+Load cases: {inq.load_case_bucket or ''}; loads: {_esc(inq.load_summary)}
+Design pressure bar: {inq.design_pressure_bar}; design temperature C: {inq.design_temp_c}; fluid: {_esc(inq.fluid_medium)}
+Supports: {_esc(inq.support_description)}
+Deliverable level: {inq.deliverable_level or ''}
+Marked "not sure" (engineer to propose): {', '.join(inq.assume)}
 Description: {_esc(inq.description)}
 </customer_inquiry>"""
 
@@ -61,7 +67,7 @@ class GeminiClient:
             _client = genai.Client(api_key=api_key, http_options={"timeout": 30000})
         self._client = _client
 
-    def generate_draft(self, ctx: DraftContext) -> dict:
+    def _generate(self, make_contents, config) -> dict:
         with self._lock:
             if (today := datetime.date.today()) != self._day:
                 self._day, self._calls = today, 0
@@ -71,11 +77,19 @@ class GeminiClient:
         if not self._sem.acquire(blocking=False):
             raise RuntimeError("gemini busy")
         try:
-            response = self._client.models.generate_content(
-                model=self.model,
-                contents=build_prompt(ctx),
-                config={"response_mime_type": "application/json", "response_json_schema": AgentDraft.model_json_schema()},
-            )
+            response = self._client.models.generate_content(model=self.model, contents=make_contents(), config=config)
             return json.loads(response.text)
         finally:
             self._sem.release()
+
+    def generate_draft(self, ctx: DraftContext) -> dict:
+        return self._generate(lambda: build_prompt(ctx), {"response_mime_type": "application/json", "response_json_schema": AgentDraft.model_json_schema()})
+
+    def extract_json(self, prompt: str, schema: dict, file_bytes: bytes | None = None, mime: str | None = None) -> dict:
+        def contents():
+            if file_bytes is None:
+                return prompt
+            from google.genai import types
+            return [types.Part.from_bytes(data=file_bytes, mime_type=mime), prompt]
+
+        return self._generate(contents, {"response_mime_type": "application/json", "response_json_schema": schema})

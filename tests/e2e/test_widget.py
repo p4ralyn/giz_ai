@@ -38,6 +38,7 @@ def fill_form(page, inputs):
     page.get_by_test_id("service-FEA_STATIC").check()
     for code in inputs:
         page.get_by_test_id(f"input-{code}").check()
+    page.get_by_test_id("deliverable-report").check()
     page.get_by_test_id("field-name").fill("Erika Test")
     page.get_by_test_id("field-email").fill("erika@example.com")
     page.get_by_test_id("field-description").fill(LONG)
@@ -96,7 +97,7 @@ def test_review_page_shows_draft(page, live_server):
     body = dict(
         name="Erika Test", email="erika@example.com", company="", country="", services=["FEA_STATIC"],
         standards=[], inputs=["cad_model", "load_cases", "material_spec", "boundary_conditions"],
-        deliverables=["report"], urgency="standard", description=LONG, consent=True, website="",
+        deliverables=["report"], load_case_bucket="1_2", urgency="standard", description=LONG, consent=True, website="",
     )
     assert page.request.post(f"{live_server}/api/inquiries", data=body).ok
     page.goto(f"{live_server}/review")

@@ -14,34 +14,42 @@
     "service": "FEA_STATIC",
     "role": "engineer",
     "hours": 10,
-    "rate": 95
+    "rate": 95,
+    "actual_hours": 12.0
    },
    {
     "task": "Static load case analysis",
     "service": "FEA_STATIC",
     "role": "engineer",
     "hours": 14,
-    "rate": 95
+    "rate": 95,
+    "actual_hours": 17.5
    },
    {
     "task": "Review of results",
     "service": "FEA_STATIC",
     "role": "senior_engineer",
     "hours": 6,
-    "rate": 120
+    "rate": 120,
+    "actual_hours": 8.0
    },
    {
     "task": "Report",
     "service": "FEA_STATIC",
     "role": "documentation",
     "hours": 6,
-    "rate": 75
+    "rate": 75,
+    "actual_hours": 8.5
    }
   ],
   "urgency": "standard",
   "total_eur": 3450.0,
   "duration_weeks": 3,
-  "outcome": "won"
+  "outcome": "won",
+  "lessons": [
+   "Nozzle and connected piping loads had to be added late",
+   "Weld details needed a finer local mesh than planned"
+  ]
  },
  {
   "id": "HQ-2025-002",
@@ -58,34 +66,41 @@
     "service": "FEA_STATIC",
     "role": "engineer",
     "hours": 8,
-    "rate": 95
+    "rate": 95,
+    "actual_hours": 7.5
    },
    {
     "task": "Load case analysis",
     "service": "FEA_STATIC",
     "role": "engineer",
     "hours": 12,
-    "rate": 95
+    "rate": 95,
+    "actual_hours": 12.5
    },
    {
     "task": "Engineering review",
     "service": "FEA_STATIC",
     "role": "senior_engineer",
     "hours": 4,
-    "rate": 120
+    "rate": 120,
+    "actual_hours": 3.5
    },
    {
     "task": "Documentation",
     "service": "FEA_STATIC",
     "role": "documentation",
     "hours": 5,
-    "rate": 75
+    "rate": 75,
+    "actual_hours": 5.5
    }
   ],
   "urgency": "standard",
   "total_eur": 2755.0,
   "duration_weeks": 2,
-  "outcome": "won"
+  "outcome": "won",
+  "lessons": [
+   "Weld details needed a finer local mesh than planned"
+  ]
  },
  {
   "id": "HQ-2025-003",
@@ -102,34 +117,41 @@
     "service": "FEA_STATIC",
     "role": "engineer",
     "hours": 16,
-    "rate": 95
+    "rate": 95,
+    "actual_hours": 17.0
    },
    {
     "task": "Nonlinear contact solve",
     "service": "FEA_STATIC",
     "role": "senior_engineer",
     "hours": 20,
-    "rate": 120
+    "rate": 120,
+    "actual_hours": 18.5
    },
    {
     "task": "Result evaluation",
     "service": "FEA_STATIC",
     "role": "engineer",
     "hours": 12,
-    "rate": 95
+    "rate": 95,
+    "actual_hours": 13.0
    },
    {
     "task": "Report",
     "service": "FEA_STATIC",
     "role": "documentation",
     "hours": 8,
-    "rate": 75
+    "rate": 75,
+    "actual_hours": 8.0
    }
   ],
   "urgency": "express",
   "total_eur": 6792.0,
   "duration_weeks": 4,
-  "outcome": "lost"
+  "outcome": "lost",
+  "lessons": [
+   "Nozzle and connected piping loads had to be added late"
+  ]
  },
  {
   "id": "HQ-2025-004",
@@ -149,34 +171,41 @@
     "service": "FATIGUE",
     "role": "engineer",
     "hours": 10,
-    "rate": 95
+    "rate": 95,
+    "actual_hours": 14.0
    },
    {
     "task": "FKM notch and fatigue verification",
     "service": "FATIGUE",
     "role": "senior_engineer",
     "hours": 18,
-    "rate": 120
+    "rate": 120,
+    "actual_hours": 22.0
    },
    {
     "task": "Sensitivity checks",
     "service": "FATIGUE",
     "role": "engineer",
     "hours": 8,
-    "rate": 95
+    "rate": 95,
+    "actual_hours": 9.5
    },
    {
     "task": "Report",
     "service": "FATIGUE",
     "role": "documentation",
     "hours": 8,
-    "rate": 75
+    "rate": 75,
+    "actual_hours": 10.0
    }
   ],
   "urgency": "standard",
   "total_eur": 4470.0,
   "duration_weeks": 3,
-  "outcome": "won"
+  "outcome": "won",
+  "lessons": [
+   "Notch factors for weld toes needed extra iterations"
+  ]
  },
  {
   "id": "HQ-2025-005",
@@ -195,27 +224,34 @@
     "service": "FATIGUE",
     "role": "engineer",
     "hours": 14,
-    "rate": 95
+    "rate": 95,
+    "actual_hours": 15.0
    },
    {
     "task": "Damage accumulation per FKM",
     "service": "FATIGUE",
     "role": "senior_engineer",
     "hours": 12,
-    "rate": 120
+    "rate": 120,
+    "actual_hours": 12.5
    },
    {
     "task": "Reporting",
     "service": "FATIGUE",
     "role": "documentation",
     "hours": 6,
-    "rate": 75
+    "rate": 75,
+    "actual_hours": 6.0
    }
   ],
   "urgency": "standard",
   "total_eur": 3220.0,
   "duration_weeks": 3,
-  "outcome": "won"
+  "outcome": "won",
+  "lessons": [
+   "Load spectrum had to be rebuilt from raw measurement data",
+   "Notch factors for weld toes needed extra iterations"
+  ]
  },
  {
   "id": "HQ-2025-006",
@@ -234,34 +270,41 @@
     "service": "STEEL_EC3",
     "role": "engineer",
     "hours": 12,
-    "rate": 95
+    "rate": 95,
+    "actual_hours": 12.5
    },
    {
     "task": "Member and stability checks per EC3",
     "service": "STEEL_EC3",
     "role": "senior_engineer",
     "hours": 16,
-    "rate": 120
+    "rate": 120,
+    "actual_hours": 15.5
    },
    {
     "task": "Connection design checks",
     "service": "STEEL_EC3",
     "role": "engineer",
     "hours": 10,
-    "rate": 95
+    "rate": 95,
+    "actual_hours": 10.0
    },
    {
     "task": "Calculation report",
     "service": "STEEL_EC3",
     "role": "documentation",
     "hours": 8,
-    "rate": 75
+    "rate": 75,
+    "actual_hours": 7.5
    }
   ],
   "urgency": "standard",
   "total_eur": 4610.0,
   "duration_weeks": 3,
-  "outcome": "won"
+  "outcome": "won",
+  "lessons": [
+   "Stability checks of the compression members took longer than planned"
+  ]
  },
  {
   "id": "HQ-2025-007",
@@ -281,41 +324,49 @@
     "service": "STEEL_EC3",
     "role": "engineer",
     "hours": 8,
-    "rate": 95
+    "rate": 95,
+    "actual_hours": 10.0
    },
    {
     "task": "EC3 member checks",
     "service": "STEEL_EC3",
     "role": "engineer",
     "hours": 12,
-    "rate": 95
+    "rate": 95,
+    "actual_hours": 16.0
    },
    {
     "task": "Node FEA",
     "service": "FEA_STATIC",
     "role": "engineer",
     "hours": 10,
-    "rate": 95
+    "rate": 95,
+    "actual_hours": 14.0
    },
    {
     "task": "Review",
     "service": "STEEL_EC3",
     "role": "senior_engineer",
     "hours": 6,
-    "rate": 120
+    "rate": 120,
+    "actual_hours": 7.5
    },
    {
     "task": "Report",
     "service": "STEEL_EC3",
     "role": "documentation",
     "hours": 6,
-    "rate": 75
+    "rate": 75,
+    "actual_hours": 7.0
    }
   ],
   "urgency": "express",
   "total_eur": 4824.0,
   "duration_weeks": 3,
-  "outcome": "lost"
+  "outcome": "lost",
+  "lessons": [
+   "Connection details were only clarified after the first review round"
+  ]
  },
  {
   "id": "HQ-2025-008",
@@ -334,34 +385,41 @@
     "service": "PRESSURE_VESSEL",
     "role": "engineer",
     "hours": 10,
-    "rate": 95
+    "rate": 95,
+    "actual_hours": 10.0
    },
    {
     "task": "Nozzle reinforcement checks",
     "service": "PRESSURE_VESSEL",
     "role": "engineer",
     "hours": 10,
-    "rate": 95
+    "rate": 95,
+    "actual_hours": 9.5
    },
    {
     "task": "Engineering review",
     "service": "PRESSURE_VESSEL",
     "role": "senior_engineer",
     "hours": 5,
-    "rate": 120
+    "rate": 120,
+    "actual_hours": 5.5
    },
    {
     "task": "Calculation documentation",
     "service": "PRESSURE_VESSEL",
     "role": "documentation",
     "hours": 8,
-    "rate": 75
+    "rate": 75,
+    "actual_hours": 7.5
    }
   ],
   "urgency": "standard",
   "total_eur": 3100.0,
   "duration_weeks": 3,
-  "outcome": "won"
+  "outcome": "won",
+  "lessons": [
+   "Customer changed the design temperature after the first draft"
+  ]
  },
  {
   "id": "HQ-2025-009",
@@ -380,27 +438,34 @@
     "service": "PRESSURE_VESSEL",
     "role": "engineer",
     "hours": 14,
-    "rate": 95
+    "rate": 95,
+    "actual_hours": 13.5
    },
    {
     "task": "Review and release",
     "service": "PRESSURE_VESSEL",
     "role": "senior_engineer",
     "hours": 6,
-    "rate": 120
+    "rate": 120,
+    "actual_hours": 6.5
    },
    {
     "task": "Documentation",
     "service": "PRESSURE_VESSEL",
     "role": "documentation",
     "hours": 8,
-    "rate": 75
+    "rate": 75,
+    "actual_hours": 7.5
    }
   ],
   "urgency": "standard",
   "total_eur": 2650.0,
   "duration_weeks": 2,
-  "outcome": "won"
+  "outcome": "won",
+  "lessons": [
+   "Nozzle reinforcement checks needed a second calculation pass",
+   "Customer changed the design temperature after the first draft"
+  ]
  },
  {
   "id": "HQ-2025-010",
@@ -419,27 +484,33 @@
     "service": "PRESSURE_VESSEL",
     "role": "engineer",
     "hours": 12,
-    "rate": 95
+    "rate": 95,
+    "actual_hours": 14.5
    },
    {
     "task": "Tubesheet and flange checks",
     "service": "PRESSURE_VESSEL",
     "role": "senior_engineer",
     "hours": 14,
-    "rate": 120
+    "rate": 120,
+    "actual_hours": 16.5
    },
    {
     "task": "Documentation",
     "service": "PRESSURE_VESSEL",
     "role": "documentation",
     "hours": 8,
-    "rate": 75
+    "rate": 75,
+    "actual_hours": 10.0
    }
   ],
   "urgency": "urgent",
   "total_eur": 4788.0,
   "duration_weeks": 2,
-  "outcome": "won"
+  "outcome": "won",
+  "lessons": [
+   "Customer changed the design temperature after the first draft"
+  ]
  },
  {
   "id": "HQ-2025-011",
@@ -456,34 +527,41 @@
     "service": "MODAL",
     "role": "engineer",
     "hours": 8,
-    "rate": 95
+    "rate": 95,
+    "actual_hours": 7.5
    },
    {
     "task": "Eigenfrequency solve and mode review",
     "service": "MODAL",
     "role": "engineer",
     "hours": 10,
-    "rate": 95
+    "rate": 95,
+    "actual_hours": 11.0
    },
    {
     "task": "Review",
     "service": "MODAL",
     "role": "senior_engineer",
     "hours": 3,
-    "rate": 120
+    "rate": 120,
+    "actual_hours": 3.0
    },
    {
     "task": "Report",
     "service": "MODAL",
     "role": "documentation",
     "hours": 4,
-    "rate": 75
+    "rate": 75,
+    "actual_hours": 4.0
    }
   ],
   "urgency": "standard",
   "total_eur": 2370.0,
   "duration_weeks": 2,
-  "outcome": "won"
+  "outcome": "won",
+  "lessons": [
+   "Support stiffness was uncertain and required a sensitivity study"
+  ]
  },
  {
   "id": "HQ-2025-012",
@@ -500,27 +578,33 @@
     "service": "MODAL",
     "role": "engineer",
     "hours": 12,
-    "rate": 95
+    "rate": 95,
+    "actual_hours": 13.0
    },
    {
     "task": "Harmonic response check",
     "service": "MODAL",
     "role": "senior_engineer",
     "hours": 10,
-    "rate": 120
+    "rate": 120,
+    "actual_hours": 10.5
    },
    {
     "task": "Report",
     "service": "MODAL",
     "role": "documentation",
     "hours": 6,
-    "rate": 75
+    "rate": 75,
+    "actual_hours": 6.0
    }
   ],
   "urgency": "express",
   "total_eur": 3348.0,
   "duration_weeks": 2,
-  "outcome": "lost"
+  "outcome": "lost",
+  "lessons": [
+   "Added mass from attached equipment was missing in the first input"
+  ]
  },
  {
   "id": "HQ-2025-013",
@@ -538,41 +622,50 @@
     "service": "THERMAL",
     "role": "engineer",
     "hours": 10,
-    "rate": 95
+    "rate": 95,
+    "actual_hours": 13.0
    },
    {
     "task": "Steady-state solve",
     "service": "THERMAL",
     "role": "engineer",
     "hours": 10,
-    "rate": 95
+    "rate": 95,
+    "actual_hours": 14.0
    },
    {
     "task": "Modal analysis",
     "service": "MODAL",
     "role": "engineer",
     "hours": 8,
-    "rate": 95
+    "rate": 95,
+    "actual_hours": 10.0
    },
    {
     "task": "Review",
     "service": "THERMAL",
     "role": "senior_engineer",
     "hours": 4,
-    "rate": 120
+    "rate": 120,
+    "actual_hours": 4.5
    },
    {
     "task": "Report",
     "service": "THERMAL",
     "role": "documentation",
     "hours": 5,
-    "rate": 75
+    "rate": 75,
+    "actual_hours": 6.0
    }
   ],
   "urgency": "urgent",
   "total_eur": 4921.0,
   "duration_weeks": 2,
-  "outcome": "won"
+  "outcome": "won",
+  "lessons": [
+   "Boundary heat transfer coefficients had to be estimated from test data",
+   "Transient load profile was refined twice by the customer"
+  ]
  },
  {
   "id": "HQ-2025-014",
@@ -589,34 +682,41 @@
     "service": "THERMAL",
     "role": "engineer",
     "hours": 14,
-    "rate": 95
+    "rate": 95,
+    "actual_hours": 13.5
    },
    {
     "task": "Transient simulation",
     "service": "THERMAL",
     "role": "engineer",
     "hours": 16,
-    "rate": 95
+    "rate": 95,
+    "actual_hours": 16.0
    },
    {
     "task": "Engineering review",
     "service": "THERMAL",
     "role": "senior_engineer",
     "hours": 5,
-    "rate": 120
+    "rate": 120,
+    "actual_hours": 5.0
    },
    {
     "task": "Report",
     "service": "THERMAL",
     "role": "documentation",
     "hours": 6,
-    "rate": 75
+    "rate": 75,
+    "actual_hours": 6.5
    }
   ],
   "urgency": "standard",
   "total_eur": 3900.0,
   "duration_weeks": 3,
-  "outcome": "lost"
+  "outcome": "lost",
+  "lessons": [
+   "Transient load profile was refined twice by the customer"
+  ]
  },
  {
   "id": "HQ-2025-015",
@@ -637,54 +737,64 @@
     "service": "FEA_STATIC",
     "role": "engineer",
     "hours": 12,
-    "rate": 95
+    "rate": 95,
+    "actual_hours": 12.0
    },
    {
     "task": "Static load cases",
     "service": "FEA_STATIC",
     "role": "engineer",
     "hours": 14,
-    "rate": 95
+    "rate": 95,
+    "actual_hours": 13.5
    },
    {
     "task": "Fatigue assessment per FKM",
     "service": "FATIGUE",
     "role": "senior_engineer",
     "hours": 20,
-    "rate": 120
+    "rate": 120,
+    "actual_hours": 21.0
    },
    {
     "task": "Load spectrum handling",
     "service": "FATIGUE",
     "role": "engineer",
     "hours": 10,
-    "rate": 95
+    "rate": 95,
+    "actual_hours": 9.0
    },
    {
     "task": "Modal analysis",
     "service": "MODAL",
     "role": "engineer",
     "hours": 12,
-    "rate": 95
+    "rate": 95,
+    "actual_hours": 13.0
    },
    {
     "task": "Review",
     "service": "FEA_STATIC",
     "role": "senior_engineer",
     "hours": 6,
-    "rate": 120
+    "rate": 120,
+    "actual_hours": 6.0
    },
    {
     "task": "Combined report",
     "service": "MODAL",
     "role": "documentation",
     "hours": 12,
-    "rate": 75
+    "rate": 75,
+    "actual_hours": 12.0
    }
   ],
   "urgency": "express",
   "total_eur": 10296.0,
   "duration_weeks": 6,
-  "outcome": "won"
+  "outcome": "won",
+  "lessons": [
+   "Nozzle and connected piping loads had to be added late"
+  ]
  }
 ]
