@@ -145,3 +145,8 @@ def test_empty_feedback_flagged(good):
 def test_missing_violation_names_label(good):
     out = check(good, missing=["load_spectrum"])
     assert any(f"'{label('load_spectrum')}' (load_spectrum)" in x for x in out)
+
+
+def test_link_in_feedback_flagged(good):
+    out = check(good, lambda d: d.update(customer_feedback="Thanks, visit www.example.com for more."))
+    assert any("contains a link" in v for v in out)

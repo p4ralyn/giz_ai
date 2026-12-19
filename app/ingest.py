@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from app.catalog import RATES
 from app.models import Role, ServiceCode, StandardCode
 from app.policy import LINE_HOURS, SURCHARGE, totals
-from app.validator import _EMAIL, _PRICE, _has_phone
+from app.validator import _EMAIL, _PRICE, _URL, _has_phone
 
 _STD_REF = re.compile(r"\b(?:EN|DIN|ISO|ASME|AD|FKM)[ -]\d[\d.-]*(?: \d{4})?\b")  # EN 13445-3 2021: digits, not a phone
 
@@ -52,8 +52,8 @@ class HistoricalQuote(BaseModel):
     @model_validator(mode="after")
     def _consistent(self):
         for s in [self.title, self.description, *self.lessons, *(li.task for li in self.line_items)]:
-            if _PRICE.search(s) or _EMAIL.search(s) or _has_phone(_STD_REF.sub("", s)):
-                raise ValueError("free text contains a price, id, email or phone number")
+            if _PRICE.search(s) or _URL.search(s) or _EMAIL.search(s) or _has_phone(_STD_REF.sub("", s)):
+                raise ValueError("free text contains a price, id, email, phone number or link")
         extra = {li.service for li in self.line_items} - set(self.services)
         if extra:
             raise ValueError(f"line service not in quote services: {sorted(extra)}")

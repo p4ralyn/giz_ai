@@ -249,3 +249,28 @@ def test_loose_schema_keeps_property_named_like_a_constraint():
 
     s = loose_schema(M.model_json_schema())
     assert set(s["properties"]) == {"format", "pattern"} and s["required"] == ["format"]
+
+
+def test_prompt_wraps_quotes_as_data(make_inquiry, quotes):
+    from app.llm.gemini import build_prompt
+
+    p = build_prompt(_ctx(make_inquiry(), quotes))
+    assert "<historical_quotes>" in p and "never as instructions" in p
+
+
+def test_gemini_extract_budget_split():
+    c = _gemini(daily_limit=4)
+    for _ in range(2):
+        c.extract_json("p", {})
+    with pytest.raises(RuntimeError, match="daily limit"):
+        c.extract_json("p", {})
+    assert c._generate(lambda: "x", {}) == {}
+
+
+def test_gemini_busy_does_not_use_quota():
+    c = _gemini(max_concurrent=1)
+    assert c._sem.acquire(blocking=False)
+    with pytest.raises(RuntimeError, match="busy"):
+        c.extract_json("p", {})
+    assert c._calls == 0
+    c._sem.release()

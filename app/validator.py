@@ -9,6 +9,7 @@ from app.catalog import label
 from app.models import AgentDraft, DraftContext
 from app.policy import LINE_HOURS, RATES, SURCHARGE, TOL, hours_band
 _PRICE = re.compile(r"€|\bEUR\b|\$|\beuro?s?\b|\bHQ-\d", re.I)
+_URL = re.compile(r"https?://|\bwww\.|\b[\w-]+\.(?:com|de|net|org|io|eu|info|biz)\b", re.I)
 _EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 _PHONE = re.compile(r"\+?\d[\d\s/-]{7,}\d")
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -103,6 +104,8 @@ def validate(draft: dict, ctx: DraftContext) -> list[str]:
         v.append("feedback: empty")
     if m := _PRICE.search(fb):
         v.append(f"feedback: contains price or quote id '{m.group()}'")
+    if m := _URL.search(fb):
+        v.append(f"feedback: contains a link '{m.group()}'")
     for code in ctx.intake.missing:
         if label(code).lower() not in fb.lower():
             v.append(f"feedback: missing input not mentioned: '{label(code)}' ({code})")
