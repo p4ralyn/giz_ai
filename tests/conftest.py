@@ -33,4 +33,4 @@ def api(tmp_path):
     from app.config import Settings
     from app.main import create_app
 
-    return TestClient(create_app(Settings(llm_mode="mock", db_path=str(tmp_path / "t.db"), rate_limit_per_min=1000)))
+    return TestClient(create_app(Settings(llm_mode="mock", db_path=str(tmp_path / "t.db"), rate_limit_per_min=1000, admin_token="demo-admin")))

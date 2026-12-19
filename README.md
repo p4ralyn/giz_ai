@@ -9,10 +9,12 @@ An engineering-services SME embeds an inquiry form on its homepage. An AI agent 
 ```bash
 uv sync
 uv run playwright install chromium   # only needed for the browser E2E tests
-uv run uvicorn app.main:app --reload
+uv run uvicorn --factory app.main:create_app --reload
 ```
 
-Open http://127.0.0.1:8000/demo (customer form) and http://127.0.0.1:8000/review (engineer view; enter the `ADMIN_TOKEN`, default `demo-admin`).
+Open http://127.0.0.1:8000/demo (customer form) and http://127.0.0.1:8000/review (engineer view; enter the `ADMIN_TOKEN`, or the token printed at startup if unset).
+
+Behind a reverse proxy, run uvicorn with `--proxy-headers --forwarded-allow-ips=<proxy ip>` so per-IP rate limits see real clients.
 
 ## Live Gemini
 

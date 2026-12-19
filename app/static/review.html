@@ -98,7 +98,7 @@ async function showDetail(id) {
     const r = q.result || {}, dr = r.draft, p = q.payload;
     const out = [el("h2", `Inquiry ${q.id}: ${p.name}, ${p.company || "no company"} (${p.email})`),
       el("h2", "Request"), el("pre", p.description)];
-    out.push(el("h2", "Missing inputs"), (r.missing || []).length ? list(r.missing) : el("p", "None."));
+    out.push(el("h2", "Missing inputs"), (r.missing_labels || r.missing || []).length ? list(r.missing_labels || r.missing) : el("p", "None."));
     out.push(el("h2", "Retrieved quote IDs"), el("p", (r.retrieved_ids || []).join(", ") || "None."));
     if (dr) {
       const qt = dr.quote;

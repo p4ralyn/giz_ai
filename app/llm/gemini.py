@@ -1,4 +1,6 @@
+import datetime
 import json
+import threading
 
 from app import policy
 from app.catalog import label
@@ -51,17 +53,30 @@ Description: {_esc(inq.description)}
 class GeminiClient:
     name = "gemini"
 
-    def __init__(self, api_key: str, model: str, _client=None):
+    def __init__(self, api_key: str, model: str, _client=None, max_concurrent: int = 4, daily_limit: int = 500):
         self.model = model
+        self._sem = threading.BoundedSemaphore(max_concurrent)
+        self._limit, self._day, self._calls, self._lock = daily_limit, datetime.date.today(), 0, threading.Lock()
         if _client is None:
             from google import genai
             _client = genai.Client(api_key=api_key, http_options={"timeout": 30000})
         self._client = _client
 
     def generate_draft(self, ctx: DraftContext) -> dict:
-        response = self._client.models.generate_content(
-            model=self.model,
-            contents=build_prompt(ctx),
-            config={"response_mime_type": "application/json", "response_json_schema": AgentDraft.model_json_schema()},
-        )
-        return json.loads(response.text)
+        with self._lock:
+            if (today := datetime.date.today()) != self._day:
+                self._day, self._calls = today, 0
+            if self._calls >= self._limit:
+                raise RuntimeError("gemini daily limit reached")
+            self._calls += 1
+        if not self._sem.acquire(blocking=False):
+            raise RuntimeError("gemini busy")
+        try:
+            response = self._client.models.generate_content(
+                model=self.model,
+                contents=build_prompt(ctx),
+                config={"response_mime_type": "application/json", "response_json_schema": AgentDraft.model_json_schema()},
+            )
+            return json.loads(response.text)
+        finally:
+            self._sem.release()

@@ -1,17 +1,17 @@
+import dataclasses
 import logging
 import secrets
 import threading
 import time
 from collections import defaultdict, deque
-from dataclasses import asdict
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 
-from app.agent import customer_message, get_client, run_pipeline
-from app.catalog import DELIVERABLES, INPUTS, SERVICES, STANDARDS, label
+from app.agent import get_client, run_pipeline, thanks_message
+from app.catalog import DELIVERABLES, INPUTS, SERVICES, STANDARDS
 from app.config import Settings, load_settings
 from app.db import connect, get_inquiry, init_db, list_inquiries, load_quotes, save_inquiry
 from app.models import InquiryIn, InquiryResponse
@@ -26,11 +26,6 @@ URGENCY = [
     {"code": "express", "en": "Express (within 2 weeks)", "de": "Express (innerhalb 2 Wochen)"},
     {"code": "urgent", "en": "Urgent (within 1 week)", "de": "Dringend (innerhalb 1 Woche)"},
 ]
-THANKS = {
-    "en": "Thank you for your inquiry. We will get back to you shortly.",
-    "de": "Vielen Dank für Ihre Anfrage. Wir melden uns in Kürze bei Ihnen.",
-}
-
 
 class _TooLarge(BaseException):  # not Exception: FastAPI turns body-read Exceptions into 400
     pass
@@ -85,6 +80,9 @@ def _coded(table: dict) -> list[dict]:
 
 def create_app(settings: Settings | None = None, client=None) -> FastAPI:
     settings = settings or load_settings()
+    if not settings.admin_token:
+        settings = dataclasses.replace(settings, admin_token=secrets.token_urlsafe(16))
+        log.warning("ADMIN_TOKEN not set — generated one-time token for /review: %s", settings.admin_token)
     client = client or get_client(settings)
     conn = connect(settings.db_path)
     init_db(conn)
@@ -101,9 +99,6 @@ def create_app(settings: Settings | None = None, client=None) -> FastAPI:
         allow_methods=["GET", "POST"],
         allow_headers=["Content-Type", "X-Admin-Token"],
     )
-
-    if settings.admin_token == "demo-admin":
-        log.warning("ADMIN_TOKEN is the default 'demo-admin'; set ADMIN_TOKEN")
 
     def throttle(key: str, limit: int, add: bool = True):
         now = time.monotonic()
@@ -144,20 +139,19 @@ def create_app(settings: Settings | None = None, client=None) -> FastAPI:
     def create_inquiry(inq: InquiryIn, request: Request):
         throttle(request.client.host if request.client else "?", settings.rate_limit_per_min)
         if inq.website.strip():  # honeypot: ack, store nothing
-            return InquiryResponse(inquiry_id=0, status="ready_for_review", customer_message=THANKS[inq.language], missing_inputs=[])
+            return InquiryResponse(inquiry_id=0, status="ready_for_review", customer_message=thanks_message(inq.language), missing_inputs=[])
         try:
             result = run_pipeline(inq, quotes, client)
-            msg = customer_message(result, inq.language)
             with db_lock:
-                iid = save_inquiry(conn, inq.model_dump(), result.status, {**asdict(result), "customer_message": msg}, result.llm_mode, result.fallback_used)
+                iid = save_inquiry(conn, inq.model_dump(), result.status, result.record(), result.llm_mode, result.fallback_used)
         except Exception:
             log.exception("inquiry pipeline failed")
             raise HTTPException(503, "Service temporarily unavailable, please try again")
         return InquiryResponse(
             inquiry_id=iid,
             status=result.status,
-            customer_message=msg,
-            missing_inputs=[label(c, inq.language) for c in result.missing],
+            customer_message=result.customer_message,
+            missing_inputs=result.missing_labels,
         )
 
     @app.get("/api/inquiries", dependencies=[Depends(admin)])
@@ -187,5 +181,3 @@ def create_app(settings: Settings | None = None, client=None) -> FastAPI:
 
     return app
 
-
-app = create_app()

@@ -10,10 +10,12 @@ class Settings:
     llm_mode: str = "auto"  # auto | gemini | mock
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.5-flash-lite"
-    admin_token: str = "demo-admin"
+    admin_token: str = ""
     db_path: str = "inquiries.db"
     cors_origins: str = "*"
     rate_limit_per_min: int = 10
+    llm_max_concurrent: int = 4
+    llm_daily_limit: int = 500
 
 
 def _load_env_file(path: Path) -> None:
@@ -34,8 +36,10 @@ def load_settings(env_file: Path = ENV_FILE) -> Settings:
         llm_mode=e("LLM_MODE", "auto"),
         gemini_api_key=e("GEMINI_API_KEY", ""),
         gemini_model=e("GEMINI_MODEL", "gemini-3.5-flash-lite"),
-        admin_token=e("ADMIN_TOKEN", "demo-admin"),
+        admin_token=e("ADMIN_TOKEN", ""),
         db_path=e("DB_PATH", "inquiries.db"),
         cors_origins=e("CORS_ORIGINS", "*"),
         rate_limit_per_min=int(e("RATE_LIMIT_PER_MIN", "10")),
+        llm_max_concurrent=int(e("LLM_MAX_CONCURRENT", "4")),
+        llm_daily_limit=int(e("LLM_DAILY_LIMIT", "500")),
     )

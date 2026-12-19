@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from app import db
-from app.agent import customer_message, get_client, run_pipeline
+from app.agent import get_client, run_pipeline
 from app.catalog import SERVICES
 from app.config import Settings
 from app.llm.gemini import GeminiClient
@@ -58,7 +58,7 @@ def test_mock_draft_valid_multi_service_express(make_inquiry, quotes):
 
 def test_mock_feedback_german_labels(make_inquiry, quotes):
     res = run_pipeline(make_inquiry(language="de", inputs=[]), quotes, MockClient())
-    assert "Lastfälle" in customer_message(res, "de")
+    assert "Lastfälle" in res.customer_message
     assert res.violations == []
 
 
@@ -66,8 +66,9 @@ def test_out_of_scope_has_no_draft(make_inquiry, quotes):
     inq = make_inquiry(services=[], description="Please build me a marketing website quickly.")
     res = run_pipeline(inq, quotes, MockClient())
     assert res.status == "out_of_scope" and res.draft is None
-    assert "engineering" in customer_message(res, "en")
-    assert "Ingenieurwesen" in customer_message(res, "de")
+    assert "engineering" in res.customer_message
+    de = run_pipeline(make_inquiry(services=[], description="Please build me a marketing website quickly.", language="de"), quotes, MockClient())
+    assert "Ingenieurwesen" in de.customer_message
 
 
 def test_needs_info_status_with_provisional_quote(make_inquiry, quotes):
@@ -186,3 +187,29 @@ def test_exception_no_second_call_and_reason_truncated(make_inquiry, quotes):
     stub = Stub(RuntimeError("secret " * 100), RuntimeError("x"))
     res = run_pipeline(make_inquiry(), quotes, stub)
     assert len(stub.ctxs) == 1 and len(res.fallback_reason) <= 200
+
+
+def test_result_record_has_message_and_labels(make_inquiry, quotes):
+    rec = run_pipeline(make_inquiry(language="de", inputs=[]), quotes, MockClient()).record()
+    assert rec["customer_message"] and "Lastfälle" in rec["missing_labels"]
+    assert rec["missing"] and "Lastfälle" not in rec["missing"]
+
+
+def _gemini(**kw):
+    fake = type("F", (), {"models": type("M", (), {"generate_content": lambda self, **k: type("R", (), {"text": "{}"})()})()})()
+    return GeminiClient("k", "m", _client=fake, **kw)
+
+
+def test_gemini_daily_limit_and_pipeline_fallback(make_inquiry, quotes):
+    c = _gemini(daily_limit=0)
+    with pytest.raises(RuntimeError, match="daily limit"):
+        c.generate_draft(None)
+    res = run_pipeline(make_inquiry(), quotes, c)
+    assert res.fallback_used and "limit" in res.fallback_reason
+
+
+def test_gemini_busy_when_semaphore_taken():
+    c = _gemini(max_concurrent=1)
+    c._sem.acquire()
+    with pytest.raises(RuntimeError, match="busy"):
+        c.generate_draft(None)
