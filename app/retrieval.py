@@ -16,7 +16,7 @@ def retrieve(inq: InquiryIn, quotes: list[dict], k: int = 3) -> list[dict]:
                  inq.services, inq.standards)
     m = TfidfVectorizer().fit_transform(docs + [query])
     sims = cosine_similarity(m[-1], m[:-1])[0]
-    grade = set(re.findall(r"[a-z0-9]+", inq.material_grade.lower()))
+    grade = {t for t in re.findall(r"[a-z0-9]+", inq.material_grade.lower()) if len(t) >= 3}
     for i, q in enumerate(quotes):  # boost: material-grade token overlap, shared standards
         if grade & set(re.findall(r"[a-z0-9]+", " ".join([docs[i], *q.get("lessons", [])]).lower())):
             sims[i] += 0.15

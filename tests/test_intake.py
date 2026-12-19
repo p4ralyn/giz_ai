@@ -309,3 +309,18 @@ def test_extract_json_mock_none_and_gemini_stub():
 
     c = GeminiClient("k", "m", _client=SimpleNamespace(models=SimpleNamespace(generate_content=gen)))
     assert c.extract_json("prompt", {"type": "object"}) == {"a": 1} and seen["contents"] == "prompt"
+
+
+def test_pressure_vessel_values_satisfy_operating_conditions_and_drawings_need_no_rebuild():
+    inq = draft("PRESSURE_VESSEL", inputs=["drawings_2d"])  # no operating_conditions tick, no CAD
+    i = assess(inq)
+    assert "operating_conditions" not in i.missing and i.missing == []
+    assert not policy.needs_cad_rebuild(inq) and i.readiness == "FIXED_QUOTE_READY"
+    assert not any(f["field"] == "cad_model" for f in i.feedback) and policy.adjustments(inq, i) == []
+
+
+def test_sketch_always_rebuilds_but_drawings_only_when_service_needs_cad():
+    assert policy.needs_cad_rebuild(draft("PRESSURE_VESSEL", inputs=["sketch"]))
+    assert policy.needs_cad_rebuild(draft("FEA_STATIC", inputs=["drawings_2d"]))
+    assert not policy.needs_cad_rebuild(draft("STEEL_EC3", inputs=["drawings_2d"]))
+    assert not policy.needs_cad_rebuild(draft("FEA_STATIC", inputs=["drawings_2d", "existing_fea"]))

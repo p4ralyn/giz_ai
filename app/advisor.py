@@ -21,6 +21,8 @@ def safe(text: str, sectors: tuple = ()) -> bool:
 
 
 def suggest(draft, quotes: list[dict]) -> list[dict]:
+    if not draft.services and not draft.description.strip():
+        return []
     top = retrieve(draft, quotes) if quotes else []
     services = list(draft.services) or sorted({s for q in top[:1] for s in q["services"]})
     implied = " ".join(draft.extra_scope).lower()

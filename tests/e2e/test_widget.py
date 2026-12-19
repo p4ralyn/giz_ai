@@ -190,3 +190,26 @@ def test_review_has_print_button_and_policy_marks(page, live_server):
     expect(page.get_by_test_id("print-quote")).to_be_visible()
     expect(page.get_by_test_id("readiness")).to_be_visible()
     expect(page.get_by_test_id("policy-line").first).to_have_text("policy adjustment")
+
+
+def test_description_typed_last_updates_meter(page, live_server):
+    page.goto(f"{live_server}/demo")
+    fill_form(page, ["cad_model", "load_cases", "material_spec", "boundary_conditions"])
+    page.get_by_test_id("field-description").fill("")
+    page.get_by_test_id("field-description").press_sequentially(LONG)
+    expect(page.get_by_test_id("readiness")).to_have_attribute("data-readiness", re.compile("BUDGETARY_READY|FIXED_QUOTE_READY"))
+    expect(page.get_by_test_id("fb-project_description")).to_have_count(0)
+
+
+def test_paste_text_fills_empty_description(page, live_server):
+    mock_new_endpoints(page)
+    page.goto(f"{live_server}/demo")
+    page.get_by_test_id("paste-text").fill("Pressure vessel in S355J2 at 16 bar")
+    page.get_by_test_id("paste-fill").click()
+    expect(page.get_by_test_id("field-description")).to_have_value("Pressure vessel in S355J2 at 16 bar")
+
+
+def test_drawing_upload_in_mock_mode_shows_live_ai_hint(page, live_server):
+    page.goto(f"{live_server}/demo")
+    page.get_by_test_id("drawing-file").set_input_files("data/samples/drawing_bracket.png")
+    expect(page.get_by_test_id("hints")).to_contain_text("needs the live AI model")

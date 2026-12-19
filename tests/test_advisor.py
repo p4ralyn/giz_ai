@@ -69,3 +69,7 @@ def test_boost_reorders():
 def test_route(api):
     r = api.post("/api/advisor", json={"services": ["FEA_STATIC"]})
     assert r.status_code == 200 and r.json()["suggestions"]
+
+
+def test_no_services_and_empty_description_gives_nothing(quotes):
+    assert suggest(IntakeDraft(), quotes) == []

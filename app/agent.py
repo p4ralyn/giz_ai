@@ -64,7 +64,7 @@ def _apply_policy(draft: dict, inq: InquiryIn, intake) -> dict:
     draft = copy.deepcopy(draft)
     try:
         q = draft["quote"]
-        items = [li for li in q["line_items"] if li.get("source_quote_ids") != ["POLICY"]] + policy.adjustments(inq, intake)
+        items = [li for li in q["line_items"] if "POLICY" not in (li.get("source_quote_ids") or [])] + policy.adjustments(inq, intake)
         sub, pct, total = policy.totals([li["amount"] for li in items], inq.urgency)
         q.update(line_items=items, subtotal=sub, urgency_surcharge_pct=pct, total=total)
         extra = [*intake.assumptions, *([_TWO_PHASE_NOTE] if intake.two_phase else [])]

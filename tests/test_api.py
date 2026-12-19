@@ -200,3 +200,25 @@ def test_whitespace_name_rejected(api):
 def test_out_of_scope_detail_has_customer_message(api):
     iid = api.post("/api/inquiries", json=body(services=[], inputs=[], description="Please build a marketing website for our shop.")).json()["inquiry_id"]
     assert api.get(f"/api/inquiries/{iid}", headers=H).json()["result"]["customer_message"]
+
+
+def test_admin_import_wrong_token_big_bodies_lock_out(api):
+    big = "x" * 30_000
+    codes = [api.post("/api/admin/quotes/import", headers={"X-Admin-Token": "nope"}, json={"format": "json", "content": big}).status_code
+             for _ in range(7)]
+    assert codes[:5] == [413] * 5 and codes[5:] == [429, 429]
+    assert api.get("/api/inquiries", headers=H).status_code == 429  # same lockout
+
+
+def test_init_db_refreshes_stale_seed_quotes(tmp_path):
+    import json
+
+    from app import db
+
+    conn = db.connect(str(tmp_path / "s.db"))
+    db.init_db(conn)
+    conn.execute("UPDATE historical_quotes SET data = ? WHERE id = 'HQ-2025-001'", (json.dumps({"id": "HQ-2025-001", "stale": True}),))
+    conn.commit()
+    db.init_db(conn)
+    q = next(q for q in db.load_quotes(conn) if q["id"] == "HQ-2025-001")
+    assert "stale" not in q and "lessons" in q and len(db.load_quotes(conn)) == 15

@@ -213,3 +213,39 @@ def test_loose_schema_strips_constraints_for_gemini():
     for k in ('"pattern"', '"minimum"', '"maximum"', '"maxLength"', '"maxItems"'):
         assert k not in s
     assert '"properties"' in s and '"$defs"' in s
+
+
+def test_build_prompt_has_extra_scope_and_optional_fields(make_inquiry, quotes):
+    from app.llm.gemini import build_prompt
+
+    inq = make_inquiry(extra_scope=["Check weld <b>seams"], frequency_range_hz="0-500", target_load_cycles="1e7",
+                       thermal_regime="steady", corrosion_allowance_mm=1.5, nonlinear_contact=True)
+    p = build_prompt(_ctx(inq, quotes))
+    assert "Extra scope requested by the customer: Check weld ‹b>seams" in p
+    for s in ("Frequency range Hz: 0-500", "Target load cycles: 1e7", "Thermal regime: steady", "Corrosion allowance mm: 1.5", "Nonlinear contact: True"):
+        assert s in p
+    assert "Extra scope requested" not in build_prompt(_ctx(make_inquiry(), quotes))
+
+
+def test_apply_policy_strips_any_policy_cited_line(make_inquiry, quotes):
+    from app.agent import _apply_policy
+    from app.intake import assess
+
+    inq = make_inquiry()
+    d = MockClient().generate_draft(_ctx(inq, quotes))
+    d["quote"]["line_items"].append({**d["quote"]["line_items"][0], "source_quote_ids": ["HQ-2025-001", "POLICY"]})
+    out = _apply_policy(d, inq, assess(inq))
+    assert not any("POLICY" in li["source_quote_ids"] for li in out["quote"]["line_items"])
+
+
+def test_loose_schema_keeps_property_named_like_a_constraint():
+    from pydantic import BaseModel
+
+    from app.llm.gemini import loose_schema
+
+    class M(BaseModel):
+        format: str
+        pattern: str | None = None
+
+    s = loose_schema(M.model_json_schema())
+    assert set(s["properties"]) == {"format", "pattern"} and s["required"] == ["format"]
