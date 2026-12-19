@@ -8,6 +8,18 @@ const T = {
   submit: "Send inquiry", sending: "Sending...", missing: "Please send us:",
   loadErr: "The form could not be loaded. Please try again later.", netErr: "Could not send. Check your connection and try again.",
   rate: "Too many requests. Please try again in a minute.", fix: "Please check these fields:",
+  pillars: { material: "Material", loads: "Loads", supports: "Supports and boundary conditions", standards: "Design basis", deliverable: "Deliverable level" },
+  assume: "Not sure \u2014 engineer to propose", assumeNote: "Engineer will propose a value",
+  ready: { INCOMPLETE: "Incomplete", BUDGETARY_READY: "Budgetary estimate possible", FIXED_QUOTE_READY: "Fixed quote possible" },
+  sev: { blocker: "Needed", warning: "Check", suggestion: "Tip" },
+  paste: "Describe it in your own words", pasteHint: "Paste an email or a short brief. We fill the form from it and you can correct everything.",
+  pasteBtn: "Fill the form from my text", drawing: "Upload a drawing (PDF, PNG or JPG, up to 7 MB)",
+  working: "Reading...", filled: "Form updated. Please check the highlighted fields.", parseErr: "Could not read that. Please fill the form by hand.",
+  tooBig: "That file is larger than 7 MB.", badType: "Please upload a PDF, PNG or JPG file.",
+  fromText: "from your text", fromDrawing: "from drawing", hints: "Suggestions from your input:",
+  adv: "Similar past projects", advHint: "Anonymised ideas from comparable work. Add what applies to your scope.",
+  advEmpty: "Tick a service to see ideas from similar projects.", add: "+ Add to scope", added: "Added",
+  assuming: "We will assume:", readiness: "Readiness", pct: "complete", yes: "Yes", sel: "Select...",
   f: { name: "Name", email: "Email", description: "Description (10 to 3000 characters)", consent: "Consent is required", company: "Company", country: "Country" },
 };
 
@@ -37,6 +49,39 @@ button:disabled{opacity:.6;cursor:wait}
 .result h3{margin:10px 0 4px;font-size:15px}
 .result p{margin:0}
 .result ul{margin:4px 0 0;padding-left:20px}
+input[type=number],select{display:block;width:100%;margin-top:4px;padding:9px 10px;border:1px solid #9aa9ba;border-radius:3px;font:inherit;color:inherit;background:#fff}
+input:disabled,select:disabled{background:#eef1f5;color:#6b7a8c}
+select:focus-visible,input[type=number]:focus-visible{outline:3px solid #7aa7d6;outline-offset:1px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
+@media(min-width:1024px){.layout{grid-template-columns:minmax(0,1fr) 300px}.side{position:sticky;top:12px}}
+.side{background:#f7f9fc;border:1px solid #cfd8e3;border-top:4px solid #5b83ab;border-radius:4px;padding:14px 16px}
+.side h2{margin:0 0 4px;font-size:15px;color:#1f4e79}
+.side ul{list-style:none;margin:8px 0 0;padding:0}
+.side li{padding:8px 0;border-top:1px solid #e3e9f0;font-size:14px}
+.side li button{display:block;margin-top:6px}
+.meter{position:sticky;top:0;z-index:2;background:#fff;border:1px solid #cfd8e3;border-radius:3px;padding:10px 12px;margin:-4px 0 16px;box-shadow:0 2px 4px rgba(31,78,121,.08)}
+.meter .row{display:flex;justify-content:space-between;gap:8px;font-size:14px;font-weight:600;flex-wrap:wrap}
+.bar{height:8px;background:#e3e9f0;border-radius:4px;margin-top:6px;overflow:hidden}
+.bar i{display:block;height:100%;background:#b33;width:0}
+.meter[data-readiness=BUDGETARY_READY] .bar i{background:#d08a00}
+.meter[data-readiness=FIXED_QUOTE_READY] .bar i{background:#2d7a2d}
+.meter[data-readiness=INCOMPLETE] .lvl{color:#a02525}
+.meter[data-readiness=BUDGETARY_READY] .lvl{color:#8a5a00}
+.meter[data-readiness=FIXED_QUOTE_READY] .lvl{color:#1f6b1f}
+.fb{list-style:none;margin:8px 0 0;padding:0;font-size:14px}
+.fb li{padding:6px 0;border-top:1px solid #eef1f5}
+.sev{display:inline-block;font-size:12px;font-weight:700;padding:0 6px;border-radius:8px;margin-right:6px;background:#e3e9f0}
+.sev.blocker{background:#f8dcdc;color:#7a1b1b}.sev.warning{background:#fbeccb;color:#6b4700}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+button.chip{background:#fff;border:1px solid #1f4e79;color:#1f4e79;padding:3px 10px;font-size:13px;border-radius:12px}
+button.chip:hover{background:#eaf1f8}
+button.sec{background:#fff;border:1px solid #1f4e79;color:#1f4e79;padding:7px 14px;font-weight:600}
+.assume{display:flex;gap:6px;align-items:center;font-size:12px;color:#566579;margin-top:3px}
+.badge{display:inline-block;font-size:11px;font-weight:600;padding:0 6px;margin-left:6px;border-radius:8px;background:#dce9f7;color:#173b5c;vertical-align:middle}
+.unit{font-weight:400;color:#566579}
+.tell{background:#f7f9fc;border:1px solid #e3e9f0;border-radius:3px;padding:12px;margin:0 0 20px}
+.tell .stat{font-size:13px;color:#566579;margin-top:6px}
+.tell ul{margin:6px 0 0;padding-left:20px;font-size:14px}
 .bad{border-color:#b33!important}
 .opt.bad{outline:2px solid #b33;outline-offset:2px;padding:4px 6px}
 `;
@@ -55,8 +100,9 @@ class InquiryWidget extends HTMLElement {
     if (this.root) return;
     this.api = this.getAttribute("api-base") || "";
     this.s = { name: "", email: "", company: "", country: "", description: "", consent: false,
-      urgency: "standard", services: new Set(), standards: new Set(), inputs: new Set(), deliverables: new Set() };
+      urgency: "standard", v: {}, assume: new Set(), prov: {}, extra: [], services: new Set(), standards: new Set(), inputs: new Set(), deliverables: new Set() };
     this.result = null; this.sending = false; this.bad = new Set();
+    this.val = null; this.sug = []; this.hints = []; this.parseMsg = ""; this.seq = 0; this.aseq = 0;
     this.root = this.attachShadow({ mode: "open" });
     this.load();
   }
@@ -66,7 +112,9 @@ class InquiryWidget extends HTMLElement {
       const r = await fetch(this.api + "/api/catalog");
       if (!r.ok) throw new Error(r.status);
       this.cat = await r.json();
+      this.fields = this.cat.fields || [];
       this.render();
+      this.validate(); this.advise();
     } catch {
       this.root.replaceChildren(el("style", CSS), el("form", null, el("p", T.loadErr)));
     }
@@ -77,7 +125,12 @@ class InquiryWidget extends HTMLElement {
     for (const o of items) {
       const cb = el("input", { type: "checkbox", "data-testid": prefix + o.code });
       cb.checked = this.s[key].has(o.code);
-      cb.onchange = () => (cb.checked ? this.s[key].add(o.code) : this.s[key].delete(o.code));
+      cb.onchange = () => {
+        cb.checked ? this.s[key].add(o.code) : this.s[key].delete(o.code);
+        if (key === "services") this.render();
+        if (key !== "deliverables") this.advise();
+        this.validate();
+      };
       box.append(el("label", { class: "opt" }, cb, el("span", o.label)));
     }
     return el("fieldset", null, el("legend", title), box);
@@ -92,6 +145,217 @@ class InquiryWidget extends HTMLElement {
     return el("label", { class: "f" }, label + (required ? " *" : ""), i);
   }
 
+
+  // ---- intake depth -------------------------------------------------
+  visible(f) { return f.services === "all" || f.services.some((x) => this.s.services.has(x)); }
+
+  get(f) {
+    if (f.code === "pressure_standard") return (f.options.find((o) => this.s.standards.has(o.code)) || {}).code || "";
+    const v = this.s.v[f.code];
+    return v === undefined || v === null ? "" : v;
+  }
+
+  set(code, value) {
+    const s = this.s, f = this.fields.find((x) => x.code === code);
+    if (code === "pressure_standard" && f) {
+      f.options.forEach((o) => s.standards.delete(o.code));
+      if (value) s.standards.add(value);
+    } else if (value === "" || value === null || value === undefined) delete s.v[code];
+    else s.v[code] = value;
+    s.prov[code] = "user_form";
+    s.assume.delete(code);
+  }
+
+  toggleAssume(code, on) {
+    on ? this.s.assume.add(code) : this.s.assume.delete(code);
+    this.s.prov[code] = "user_form";
+  }
+
+  badge(code) {
+    const p = this.s.prov[code];
+    return p === "nl_text" ? el("span", { class: "badge" }, T.fromText) : p === "vision_drawing" ? el("span", { class: "badge" }, T.fromDrawing) : "";
+  }
+
+  fieldCtl(f) {
+    const id = "fld-" + f.code, off = this.s.assume.has(f.code), cur = this.get(f);
+    let ctl;
+    if (f.kind === "select") {
+      ctl = el("select", { id, "data-testid": "fld-" + f.code }, el("option", { value: "" }, T.sel), ...f.options.map((o) => el("option", { value: o.code }, o.label)));
+      ctl.value = cur;
+      ctl.onchange = () => { this.set(f.code, ctl.value); if (f.code === "pressure_standard") this.advise(); this.validate(); this.render(); };
+    } else if (f.kind === "bool") {
+      ctl = el("input", { id, type: "checkbox", "data-testid": "fld-" + f.code });
+      ctl.checked = cur === true;
+      ctl.onchange = () => { this.set(f.code, ctl.checked); this.validate(); this.render(); };
+    } else {
+      ctl = el("input", { id, type: f.kind === "number" ? "number" : "text", "data-testid": "fld-" + f.code, autocomplete: "off" });
+      if (f.kind === "number") ctl.setAttribute("step", "any");
+      ctl.value = cur;
+      ctl.oninput = () => {
+        const raw = ctl.value.trim();
+        this.set(f.code, f.kind === "number" ? (raw === "" || isNaN(Number(raw)) ? "" : Number(raw)) : raw);
+        if (f.code === "material_grade") this.advise();
+        this.validate();
+      };
+    }
+    ctl.disabled = off;
+    const as = el("input", { type: "checkbox", id: "as-" + f.code, "data-testid": "assume-" + f.code });
+    as.checked = off;
+    as.onchange = () => { this.toggleAssume(f.code, as.checked); this.validate(); this.render(); };
+    const lab = el("label", { for: id }, f.label, f.unit ? el("span", { class: "unit" }, ` (${f.unit})`) : "", this.badge(f.code));
+    const note = el("div", { class: "assume" }, as, el("label", { for: "as-" + f.code }, off ? T.assumeNote : T.assume));
+    if (f.kind === "bool") { lab.prepend(ctl); lab.removeAttribute("for"); return el("div", { class: "f" }, lab, note); }
+    return el("div", { class: "f" }, lab, ctl, note);
+  }
+
+  pillars() {
+    const out = [];
+    for (const p of ["material", "loads", "supports", "standards", "deliverable"]) {
+      const fs = this.fields.filter((f) => f.pillar === p && this.visible(f));
+      if (fs.length) out.push(el("fieldset", { "data-testid": "pillar-" + p }, el("legend", T.pillars[p]), el("div", { class: "grid" }, ...fs.map((f) => this.fieldCtl(f)))));
+    }
+    return out;
+  }
+
+  payload() {
+    const s = this.s, b = { company: s.company, country: s.country, description: s.description, urgency: s.urgency,
+      services: [...s.services], standards: [...s.standards], inputs: [...s.inputs], deliverables: [...s.deliverables],
+      assume: [...s.assume].filter((c) => this.fields.some((f) => f.code === c && this.visible(f))),
+      provenance: { ...s.prov }, extra_scope: [...s.extra] };
+    for (const f of this.fields) {
+      if (f.code === "pressure_standard" || !this.visible(f) || s.assume.has(f.code)) continue;
+      const v = s.v[f.code];
+      if (v !== undefined && v !== "") b[f.code] = v;
+    }
+    return b;
+  }
+
+  debounced(key, fn) { clearTimeout(this[key]); this[key] = setTimeout(fn, 400); }
+
+  validate() {
+    this.debounced("vt", async () => {
+      const n = ++this.seq;
+      try {
+        const r = await fetch(this.api + "/api/intake/validate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(this.payload()) });
+        if (!r.ok || n !== this.seq) return;
+        this.val = await r.json();
+        this.paintMeter();
+      } catch { /* meter stays as is */ }
+    });
+  }
+
+  advise() {
+    this.debounced("at", async () => {
+      const n = ++this.aseq;
+      try {
+        const r = await fetch(this.api + "/api/advisor", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(this.payload()) });
+        if (!r.ok || n !== this.aseq) return;
+        this.sug = (await r.json()).suggestions || [];
+        this.paintAdvisor();
+      } catch { /* panel stays as is */ }
+    });
+  }
+
+  paintMeter() {
+    const v = this.val, m = this.meter;
+    if (!v || !m) return;
+    m.dataset.readiness = v.readiness;
+    m.querySelector(".lvl").textContent = T.ready[v.readiness] || v.readiness;
+    m.querySelector(".pct").textContent = `${v.completion_pct}% ${T.pct}`;
+    const bar = m.querySelector(".bar");
+    bar.setAttribute("aria-valuenow", String(v.completion_pct));
+    bar.firstChild.style.width = v.completion_pct + "%";
+    this.fb.replaceChildren(...(v.feedback || []).map((x) => {
+      const li = el("li", { "data-testid": "fb-" + x.field }, el("span", { class: "sev " + x.severity }, T.sev[x.severity] || x.severity), x.message);
+      if ((x.quick_replies || []).length) {
+        const chips = el("div", { class: "chips" });
+        for (const q of x.quick_replies) {
+          const b = el("button", { type: "button", class: "chip" }, q.label);
+          b.onclick = () => this.quick(q);
+          chips.append(b);
+        }
+        li.append(chips);
+      }
+      return li;
+    }));
+  }
+
+  quick(q) {
+    if (q.assume) this.toggleAssume(q.field, true);
+    else this.set(q.field, q.value);
+    this.render();
+    this.validate(); this.advise();
+  }
+
+  paintAdvisor() {
+    if (!this.adv) return;
+    this.adv.replaceChildren(...(this.sug.length ? this.sug.map((x, i) => {
+      const done = this.s.extra.includes(x.text);
+      const b = el("button", { type: "button", class: "chip", "data-testid": "advisor-add-" + i }, done ? T.added : T.add);
+      b.disabled = done;
+      b.onclick = () => {
+        if (this.s.extra.length >= 10) return;
+        this.s.extra.push(x.text);
+        b.textContent = T.added; b.disabled = true;
+      };
+      return el("li", { "data-testid": "advisor-item" }, x.text, b);
+    }) : [el("li", T.advEmpty)]));
+  }
+
+  applyParsed(d) {
+    const s = this.s, st = d.state || {};
+    for (const k of ["services", "standards", "inputs", "deliverables"]) if (Array.isArray(st[k])) s[k] = new Set(st[k]);
+    for (const k of ["company", "country", "description", "urgency"]) if (st[k]) s[k] = st[k];
+    for (const f of this.fields) if (f.code !== "pressure_standard" && st[f.code] !== undefined && st[f.code] !== null && st[f.code] !== "") s.v[f.code] = st[f.code];
+    if (Array.isArray(st.assume)) s.assume = new Set(st.assume);
+    if (Array.isArray(st.extra_scope)) s.extra = [...st.extra_scope];
+    Object.assign(s.prov, d.provenance || {});
+    this.hints = d.hints || [];
+    this.parseMsg = T.filled;
+    this.render();
+    this.validate(); this.advise();
+  }
+
+  async parse(path, body) {
+    this.parseMsg = T.working; this.hints = [];
+    if (this.stat) this.stat.textContent = T.working;
+    try {
+      const r = await fetch(this.api + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, current: this.payload() }) });
+      if (!r.ok) throw new Error(r.status);
+      this.applyParsed(await r.json());
+    } catch { this.parseMsg = T.parseErr; if (this.stat) this.stat.textContent = T.parseErr; }
+  }
+
+  tell() {
+    const ta = el("textarea", { id: "paste", "data-testid": "paste-text", maxlength: "5000" });
+    ta.value = this.pasteText || "";
+    ta.oninput = () => (this.pasteText = ta.value);
+    const go = el("button", { type: "button", class: "sec", "data-testid": "paste-fill" }, T.pasteBtn);
+    go.onclick = () => { if (ta.value.trim()) this.parse("/api/intake/parse-text", { text: ta.value }); };
+    const file = el("input", { type: "file", id: "drw", accept: ".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg", "data-testid": "drawing-file" });
+    file.onchange = () => this.upload(file);
+    this.stat = el("div", { class: "stat", role: "status", "aria-live": "polite", "data-testid": "parse-status" }, this.parseMsg);
+    const box = el("div", { class: "tell" },
+      el("label", { class: "f", for: "paste" }, el("strong", T.paste), el("span", { class: "hint" }, " " + T.pasteHint)), ta,
+      el("div", { style: "margin-top:8px" }, go),
+      el("label", { class: "f", for: "drw", style: "margin-top:10px" }, T.drawing), file, this.stat);
+    if (this.hints.length) box.append(el("p", { class: "hint", style: "margin:8px 0 0" }, T.hints), el("ul", { "data-testid": "hints" }, ...this.hints.map((h) => el("li", h))));
+    return box;
+  }
+
+  upload(input) {
+    const f = input.files[0];
+    if (!f) return;
+    const mime = f.type || ({ pdf: "application/pdf", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg" })[f.name.split(".").pop().toLowerCase()];
+    const msg = (m) => { this.parseMsg = m; this.stat.textContent = m; input.value = ""; };
+    if (!["application/pdf", "image/png", "image/jpeg"].includes(mime)) return msg(T.badType);
+    if (f.size > 7 * 1024 * 1024) return msg(T.tooBig);
+    const rd = new FileReader();
+    rd.onload = () => this.parse("/api/intake/parse-drawing", { filename: f.name.slice(0, 120), mime, data_b64: String(rd.result).split(",")[1] || "" });
+    rd.onerror = () => msg(T.parseErr);
+    rd.readAsDataURL(f);
+  }
+
   render() {
     const focused = this.root.activeElement && this.root.activeElement.getAttribute("data-testid");
     this.build();
@@ -102,12 +366,19 @@ class InquiryWidget extends HTMLElement {
   build() {
     const t = T, s = this.s, c = this.cat;
     const form = el("form", { novalidate: "" });
+    this.fb = el("ul", { class: "fb", "data-testid": "feedback", "aria-live": "polite" });
+    this.meter = el("div", { class: "meter", "data-testid": "readiness", "data-readiness": "INCOMPLETE" },
+      el("div", { class: "row", "aria-live": "polite" }, el("span", null, t.readiness + ": ", el("span", { class: "lvl" }, "")), el("span", { class: "pct" }, "")),
+      el("div", { class: "bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": "0", "aria-label": t.readiness }, el("i")),
+      this.fb);
+    form.append(this.meter, this.tell());
     form.append(
       el("fieldset", null, el("legend", t.contact),
         el("div", { class: "grid" },
           this.field("name", t.name, "text", true), this.field("email", t.email, "email", true),
           this.field("company", t.company, "text"), this.field("country", t.country, "text"))),
       this.group("services", t.services, c.services, "service-"),
+      ...this.pillars(),
       this.group("standards", t.standards, c.standards, "standard-"),
       this.group("inputs", t.inputs, c.inputs, "input-"),
       this.group("deliverables", t.deliverables, c.deliverables, "deliverable-"));
@@ -149,7 +420,10 @@ class InquiryWidget extends HTMLElement {
     form.append(this.box);
     form.onsubmit = (e) => { e.preventDefault(); this.submit(); };
 
-    this.root.replaceChildren(el("style", CSS), form);
+    this.adv = el("ul", { "data-testid": "advisor-list", "aria-live": "polite" });
+    const side = el("aside", { class: "side", "data-testid": "advisor", "aria-label": t.adv }, el("h2", t.adv), el("div", { class: "hint" }, t.advHint), this.adv);
+    this.root.replaceChildren(el("style", CSS), el("div", { class: "layout" }, form, side));
+    this.paintMeter(); this.paintAdvisor();
   }
 
   async submit() {
@@ -159,6 +433,8 @@ class InquiryWidget extends HTMLElement {
       services: [...s.services], standards: [...s.standards], inputs: [...s.inputs], deliverables: [...s.deliverables],
       urgency: s.urgency, description: s.description, consent: s.consent,
       website: this.hp ? this.hp.value : "" };
+    const p = this.payload();
+    for (const k of Object.keys(p)) if (!(k in body) || ["assume", "provenance", "extra_scope"].includes(k)) body[k] = p[k];
     this.sending = true; this.bad = new Set(); this.result = null;
     this.render();
     try {
@@ -182,6 +458,9 @@ class InquiryWidget extends HTMLElement {
     b.className = "result" + (kind === "ok" ? "" : " err");
     if (kind === "ok") {
       b.replaceChildren(el("p", { style: "white-space: pre-line" }, data.customer_message));
+      if (data.readiness) b.append(el("p", { "data-testid": "result-readiness", style: "margin-top:8px;font-weight:600" }, `${t.readiness}: ${t.ready[data.readiness] || data.readiness}`));
+      if (data.assumptions && data.assumptions.length)
+        b.append(el("h3", t.assuming), el("ul", { "data-testid": "result-assumptions" }, ...data.assumptions.map((m) => el("li", m))));
       if (data.missing_inputs && data.missing_inputs.length)
         b.append(el("h3", t.missing), el("ul", null, ...data.missing_inputs.map((m) => el("li", m))));
     } else if (kind === "invalid") {

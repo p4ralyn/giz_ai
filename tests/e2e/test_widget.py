@@ -39,6 +39,7 @@ def fill_form(page, inputs):
     for code in inputs:
         page.get_by_test_id(f"input-{code}").check()
     page.get_by_test_id("deliverable-report").check()
+    page.get_by_test_id("fld-load_case_bucket").select_option("1_2")
     page.get_by_test_id("field-name").fill("Erika Test")
     page.get_by_test_id("field-email").fill("erika@example.com")
     page.get_by_test_id("field-description").fill(LONG)
@@ -79,7 +80,7 @@ def test_missing_submission_lists_items(page, live_server):
     page.get_by_test_id("submit").click()
     result = page.get_by_test_id("result")
     expect(result).to_be_visible()
-    expect(result.locator("li")).to_have_count(3)
+    expect(result.locator("li")).to_have_count(2)
 
 
 def test_mobile_viewport_single_column(page, live_server):
@@ -106,3 +107,80 @@ def test_review_page_shows_draft(page, live_server):
     page.get_by_role("button", name=re.compile("Open #")).first.click()
     expect(page.get_by_text("DRAFT", exact=False).first).to_be_visible()
     expect(page.get_by_text("Validator: passed")).to_be_visible()
+
+
+SUG = {"suggestions": [{"id": "s1", "text": "Check weld fatigue class at the bracket joint"}]}
+
+
+def mock_new_endpoints(page):
+    page.route("**/api/advisor", lambda r: r.fulfill(json=SUG))
+    page.route("**/api/intake/parse-text", lambda r: r.fulfill(json={
+        "state": {"services": ["PRESSURE_VESSEL"], "material_grade": "S355J2", "design_pressure_bar": 16},
+        "provenance": {"material_grade": "nl_text", "design_pressure_bar": "nl_text"},
+        "hints": ["Please confirm the design temperature"], "llm": "mock"}))
+
+
+def test_readiness_updates_and_quick_reply_sets_field(page, live_server):
+    mock_new_endpoints(page)
+    page.goto(f"{live_server}/demo")
+    meter = page.get_by_test_id("readiness")
+    expect(meter).to_have_attribute("data-readiness", "INCOMPLETE")
+    page.get_by_test_id("service-FEA_STATIC").check()
+    chip = page.get_by_test_id("fb-material_grade").get_by_role("button", name="S355J2")
+    chip.click()
+    expect(page.get_by_test_id("fld-material_grade")).to_have_value("S355J2")
+    expect(page.get_by_test_id("fb-material_grade")).to_have_count(0)
+
+
+def test_assume_toggle_shows_assumption(page, live_server):
+    mock_new_endpoints(page)
+    page.goto(f"{live_server}/demo")
+    fill_form(page, ["cad_model", "boundary_conditions"])
+    page.get_by_test_id("assume-material_grade").check()
+    expect(page.get_by_test_id("fld-material_grade")).to_be_disabled()
+    page.get_by_test_id("submit").click()
+    expect(page.get_by_test_id("result-assumptions")).to_contain_text("Material")
+    expect(page.get_by_test_id("result-readiness")).to_be_visible()
+
+
+def test_paste_text_fills_form_with_badge(page, live_server):
+    mock_new_endpoints(page)
+    page.goto(f"{live_server}/demo")
+    page.get_by_test_id("paste-text").fill("Pressure vessel in S355J2 at 16 bar")
+    page.get_by_test_id("paste-fill").click()
+    expect(page.get_by_test_id("fld-material_grade")).to_have_value("S355J2")
+    expect(page.get_by_test_id("fld-design_pressure_bar")).to_have_value("16")
+    expect(page.get_by_text("from your text").first).to_be_visible()
+    expect(page.get_by_test_id("hints")).to_contain_text("design temperature")
+
+
+def test_advisor_add_to_scope(page, live_server):
+    mock_new_endpoints(page)
+    bodies = []
+    page.on("request", lambda r: bodies.append(r.post_data) if r.url.endswith("/api/inquiries") and r.method == "POST" else None)
+    page.goto(f"{live_server}/demo")
+    page.get_by_test_id("service-FEA_STATIC").check()
+    add = page.get_by_test_id("advisor-add-0")
+    expect(add).to_have_text("+ Add to scope")
+    add.click()
+    expect(add).to_have_text("Added")
+    fill_form(page, ["cad_model", "load_cases", "material_spec", "boundary_conditions"])
+    page.get_by_test_id("submit").click()
+    expect(page.get_by_test_id("result")).to_be_visible()
+    assert "Check weld fatigue class" in bodies[0]
+
+
+def test_review_has_print_button_and_policy_marks(page, live_server):
+    body = dict(
+        name="Erika Test", email="erika@example.com", company="", country="", services=["FEA_STATIC"],
+        standards=[], inputs=["cad_model", "drawings_2d", "load_cases", "material_spec", "boundary_conditions"],
+        deliverables=["report"], load_case_bucket="6_plus", urgency="standard", description=LONG, consent=True, website="",
+    )
+    assert page.request.post(f"{live_server}/api/inquiries", data=body).ok
+    page.goto(f"{live_server}/review")
+    page.locator("#token").fill(TOKEN)
+    page.locator("#load").click()
+    page.get_by_role("button", name=re.compile("Open #")).first.click()
+    expect(page.get_by_test_id("print-quote")).to_be_visible()
+    expect(page.get_by_test_id("readiness")).to_be_visible()
+    expect(page.get_by_test_id("policy-line").first).to_have_text("policy adjustment")
