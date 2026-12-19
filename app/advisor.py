@@ -1,14 +1,17 @@
 """Anonymised customer advisor: generic 'also consider' suggestions from past quotes."""
 import hashlib
 import re
+from itertools import zip_longest
 
 from app.catalog import label
 from app.retrieval import retrieve
 
 _GENERIC = ("review", "report", "meeting", "kick-off", "admin")
+_CUR = r"(?:[€$£]|eur(?:os?)?\b|usd\b|chf\b|gbp\b|dollars?\b)"
+_NUM = r"(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|hundred)"
 _UNSAFE = [re.compile(p, re.I) for p in (
-    r"\d\s*(?:[€$£]|eur\b|euro)", r"(?:[€$£]|eur\b|euro)\s*\d", r"HQ-\d",
-    r"[\w.+-]+@[\w-]+\.\w+", r"\+?\d[\d\s/().-]{6,}\d", r"\d\s*(?:h|hrs?|hours?)\b",
+    rf"\d\s*{_CUR}", rf"{_CUR}\s*\d", rf"\b{_NUM}\s+{_CUR}", r"\d+\s*k\b", r"HQ-\d",
+    r"[\w.+-]+@[\w-]+\.\w+", r"\+?\d[\d\s/().-]{6,}\d", rf"(?:\d|\b{_NUM})[\s-]*(?:h|hrs?|hours?)\b",
 )]
 
 
@@ -22,20 +25,27 @@ def suggest(draft, quotes: list[dict]) -> list[dict]:
     services = list(draft.services) or sorted({s for q in top[:1] for s in q["services"]})
     implied = " ".join(draft.extra_scope).lower()
     sectors = tuple(q.get("client_sector", "") for q in quotes)
-    texts: list[str] = []
+    seen: set[str] = set()
+
+    def ok(t: str) -> bool:
+        if t in seen or not safe(t, sectors):
+            return False
+        seen.add(t)
+        return True
+
+    per: list[list[str]] = []  # per service, <=2 tasks
     for s in services:
-        name = label(s).lower()
+        tasks: list[str] = []
         for q in top:
             for li in q["line_items"]:
-                t = li["task"].lower()
-                if (li["service"] == s and li["role"] != "documentation"
-                        and not any(g in t for g in _GENERIC) and t not in implied):
-                    texts.append(f"Similar {name} projects also included: {t}")
+                t = li["task"].strip()
+                if (li["service"] == s and li["role"] != "documentation" and t.lower() not in implied
+                        and not any(g in t.lower() for g in _GENERIC)):
+                    text = f"Similar {label(s)} projects also included: {t[:1].upper()}{t[1:]}"
+                    if text not in tasks and ok(text):
+                        tasks.append(text)
+        per.append(tasks[:2])
+    texts = [t for row in zip_longest(*per) for t in row if t]
     for q in top:
-        texts += [f"Past similar projects noted: {x}" for x in q.get("lessons", [])]
-    out, seen = [], set()
-    for t in texts:
-        if t not in seen and safe(t, sectors):
-            seen.add(t)
-            out.append({"id": hashlib.sha1(t.encode()).hexdigest()[:8], "text": t})
-    return out[:6]
+        texts += [x for x in (f"Past similar projects noted: {l}" for l in q.get("lessons", [])) if ok(x)]
+    return [{"id": hashlib.sha1(t.encode()).hexdigest()[:8], "text": t} for t in texts[:6]]

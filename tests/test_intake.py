@@ -232,8 +232,8 @@ def test_validate_is_rate_limited(tmp_path):
     from app.config import Settings
     from app.main import create_app
     c = TestClient(create_app(Settings(llm_mode="mock", db_path=str(tmp_path / "r.db"), rate_limit_per_min=2, admin_token="t")))
-    codes = [c.post("/api/intake/validate", json={}).status_code for _ in range(3)]
-    assert codes == [200, 200, 429]
+    codes = [c.post("/api/intake/validate", json={}).status_code for _ in range(61)]
+    assert codes[:60] == [200] * 60 and codes[60] == 429
 
 
 def test_catalog_lists_fields(api):

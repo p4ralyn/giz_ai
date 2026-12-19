@@ -9,5 +9,5 @@ router = APIRouter()
 @router.post("/api/advisor")
 def advisor(draft: IntakeDraft, request: Request):
     s = request.app.state
-    s.throttle(request.client.host if request.client else "?", s.settings.rate_limit_per_min)
+    s.throttle("advisor:" + (request.client.host if request.client else "?"), 60)
     return {"suggestions": suggest(draft, s.quotes)}
