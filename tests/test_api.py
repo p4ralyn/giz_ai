@@ -1,3 +1,5 @@
+import os
+
 from fastapi.testclient import TestClient
 
 from app.config import Settings, load_settings
@@ -103,15 +105,32 @@ def test_env_file_loaded(tmp_path, monkeypatch):
     monkeypatch.delenv("ADMIN_TOKEN", raising=False)
     monkeypatch.delenv("DB_PATH", raising=False)
     monkeypatch.setenv("CORS_ORIGINS", "real")
-    s = load_settings(f)
-    assert (s.admin_token, s.db_path, s.cors_origins) == ("from-file", "x.db", "real")
-    monkeypatch.delenv("ADMIN_TOKEN")  # setdefault wrote to os.environ directly
-    monkeypatch.delenv("DB_PATH")
+    try:
+        s = load_settings(f)
+        assert (s.admin_token, s.db_path, s.cors_origins) == ("from-file", "x.db", "real")
+    finally:  # setdefault wrote to os.environ directly
+        os.environ.pop("ADMIN_TOKEN", None)
+        os.environ.pop("DB_PATH", None)
 
 
 def test_body_too_large_413(api):
     r = api.post("/api/inquiries", content=b"x" * 25_000, headers={"Content-Type": "application/json"})
     assert r.status_code == 413
+
+
+def test_chunked_body_too_large_413(api):
+    def gen():
+        for _ in range(30):
+            yield b"x" * 1000
+
+    r = api.post("/api/inquiries", content=gen(), headers={"Content-Type": "application/json", "Origin": "http://a.example"})
+    assert r.status_code == 413 and r.json() == {"detail": "Request too large"}
+    assert r.headers["access-control-allow-origin"] == "*"
+
+
+def test_bad_content_length_400(api):
+    r = api.post("/api/inquiries", content=b"{}", headers={"Content-Length": "abc", "Content-Type": "application/json"})
+    assert r.status_code == 400
 
 
 def test_static_pages_served(api):
@@ -120,6 +139,7 @@ def test_static_pages_served(api):
         assert r.status_code == 200 and r.headers["x-content-type-options"] == "nosniff"
     r = api.get("/widget.js")
     assert r.status_code == 200 and "javascript" in r.headers["content-type"]
+    assert r.headers["x-content-type-options"] == "nosniff"
     assert api.get("/", follow_redirects=False).headers["location"] == "/demo"
 
 
