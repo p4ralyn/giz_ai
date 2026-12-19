@@ -32,7 +32,9 @@ def import_quotes(body: ImportIn, request: Request):
         quotes, errors = ingest.from_pdf(raw, s.client)
     else:
         quotes, errors = (ingest.from_json if body.format == "json" else ingest.from_csv)(body.content)
+    uniq = {q.id: q.model_dump() for q in quotes}  # duplicate ids in one batch: last wins
     with s.db_lock:
-        n = add_quotes(s.conn, [q.model_dump() for q in quotes]) if quotes else 0
+        replaced = len(uniq.keys() & {q["id"] for q in s.quotes})
+        n = add_quotes(s.conn, list(uniq.values())) if uniq else 0
         s.quotes = load_quotes(s.conn)
-    return {"imported": n, "errors": errors}
+    return {"imported": n, "replaced": replaced, "errors": errors}

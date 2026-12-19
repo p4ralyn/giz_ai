@@ -9,9 +9,12 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from app.catalog import RATES
 from app.models import Role, ServiceCode, StandardCode
 from app.policy import totals
+from app.validator import _EMAIL, _PHONE, _PRICE
 
 
 class HLine(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+
     task: str = Field(min_length=1, max_length=200)
     service: ServiceCode
     role: Role
@@ -27,7 +30,7 @@ class HLine(BaseModel):
 
 
 class HistoricalQuote(BaseModel):
-    model_config = ConfigDict(str_strip_whitespace=True)
+    model_config = ConfigDict(str_strip_whitespace=True, allow_inf_nan=False)
 
     id: str = Field(pattern=r"^[A-Z]{2}-\d{4}-\d{3}$")
     client_sector: str = Field(min_length=1, max_length=100)
@@ -44,6 +47,9 @@ class HistoricalQuote(BaseModel):
 
     @model_validator(mode="after")
     def _consistent(self):
+        for s in [self.title, self.description, *self.lessons, *(li.task for li in self.line_items)]:
+            if _PRICE.search(s) or _EMAIL.search(s) or _PHONE.search(s):
+                raise ValueError("free text contains a price, id, email or phone number")
         extra = {li.service for li in self.line_items} - set(self.services)
         if extra:
             raise ValueError(f"line service not in quote services: {sorted(extra)}")
@@ -87,7 +93,7 @@ def _split(s: str) -> list[str]:
 
 def from_csv(text: str):
     groups: dict[str, dict] = {}
-    for row in csv.DictReader(io.StringIO(text)):
+    for row in csv.DictReader(io.StringIO(text.lstrip("\ufeff"))):
         row = {k: (v or "").strip() for k, v in row.items() if k}
         q = groups.get(row.get("quote_id", ""))
         if q is None:  # quote-level columns come from the first row

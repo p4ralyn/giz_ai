@@ -83,7 +83,7 @@ def test_import_endpoint(api):
     body = {"format": "csv", "content": (S / "quotes_export.csv").read_text()}
     assert api.post("/api/admin/quotes/import", json=body).status_code == 401
     r = api.post("/api/admin/quotes/import", json=body, headers=H)
-    assert r.json() == {"imported": 3, "errors": []}
+    assert r.json() == {"imported": 3, "replaced": 0, "errors": []}
     ids = [q["id"] for q in api.get("/api/historical-quotes", headers=H).json()]
     assert len(ids) == 18 and "HQ-2024-102" in ids
 
@@ -104,3 +104,45 @@ def test_risk_flag_threshold():
     f = risk.flags([_q("HQ-1", 10, 12), _q("HQ-2", 10, 13)])
     assert len(f) == 1 and "25%" in f[0] and "HQ-1" in f[0] and "HQ-2" in f[0]
     assert risk.flags([{"id": "X", "line_items": [{"hours": 10}]}]) == []  # no actuals
+
+
+def test_nan_total_rejected():
+    d = seed0()
+    d["id"] = "HQ-2024-906"
+    q, e = ingest.from_json(json.dumps([d]).replace(str(d["total_eur"]), "NaN", 1))
+    assert q == [] and e[0]["id"] == "HQ-2024-906"
+
+
+def test_csv_bom():
+    q, e = ingest.from_csv("﻿" + (S / "quotes_export.csv").read_text())
+    assert (len(q), e) == (3, [])
+
+
+def test_free_text_screened():
+    for k, v in [("title", "Cost EUR 500"), ("description", "mail me@x.com now"), ("title", "call +49 170 1234567")]:
+        d = seed0()
+        d["id"] = "HQ-2024-907"
+        d[k] = v
+        q, e = ingest.from_json(json.dumps([d]))
+        assert q == [] and "free text" in e[0]["error"]
+    d = seed0()
+    d["id"] = "HQ-2024-907"
+    d["lessons"] = ["see HQ-2025-001"]
+    assert ingest.from_json(json.dumps([d]))[0] == []
+
+
+def test_import_dedupes_and_counts_replaced(api):
+    a, b = seed0(), seed0()
+    a["id"] = b["id"] = "HQ-2024-908"
+    b["title"] = "Second"
+    r = api.post("/api/admin/quotes/import", json={"format": "json", "content": json.dumps([a, b, seed0()])}, headers=H).json()
+    assert (r["imported"], r["replaced"], r["errors"]) == (2, 1, [])
+    got = {q["id"]: q for q in api.get("/api/historical-quotes", headers=H).json()}
+    assert got["HQ-2024-908"]["title"] == "Second" and len(got) == 16
+
+
+def test_import_big_body_needs_token(api):
+    body = {"format": "json", "content": "[]" + " " * 100_000}
+    assert api.post("/api/admin/quotes/import", json=body).status_code == 413
+    assert api.post("/api/admin/quotes/import", json=body, headers={"X-Admin-Token": "wrong"}).status_code == 413
+    assert api.post("/api/admin/quotes/import", json=body, headers=H).status_code == 200
