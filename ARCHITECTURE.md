@@ -15,10 +15,9 @@ Core principle: **the code decides and the LLM only writes**. Code decides scope
 | Path | Purpose |
 |---|---|
 | `ARCHITECTURE.md` | This document |
-| `README.md` | Short intro |
-| `.githooks/commit-msg` | Strips AI attribution lines from commit messages |
-| `.gitignore` | Ignores secrets, build artifacts, local-only docs |
-| `pyproject.toml`, `uv.lock`, `.python-version` | uv project, Python 3.12, pinned deps |
+| `README.md` | Quick start, embedding, tests |
+| `scripts/` | `make_submission.sh` (builds the submission ZIP), `screenshots.py` |
+| `pyproject.toml`, `uv.lock` | uv project (`requires-python >= 3.12`), pinned deps |
 | `.env.example` | Every environment variable with safe defaults |
 | `app/config.py` | `Settings` (frozen dataclass) + `load_settings()` from env |
 | `app/catalog.py` | Single source of truth for the domain: services, inputs, standards, deliverables, rates, surcharges, keyword lists, EN/DE labels |
