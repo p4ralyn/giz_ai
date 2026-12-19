@@ -6,7 +6,7 @@ Engineering Inquiry Web Tool & Quote Agent. An SME puts an inquiry form on its h
 
 ## 1. Overview
 
-Status: core logic in place (catalogue, models, historical quotes + retrieval, scope/missing-input rules, validator). Agent pipeline (mock + Gemini clients, retry, fallback) in place. API and widget in progress.
+Status: feature-complete prototype. Embeddable widget → FastAPI → rules + retrieval + LLM draft + validator → SQLite, with an engineer review page. 91 tests (unit, API, browser E2E).
 
 Core principle: **the code decides and the LLM only writes**. Code decides scope, missing inputs and arithmetic. The LLM (Google Gemini) writes the summary, the customer feedback and the draft quote. A deterministic validator checks every draft. If the model is unavailable or keeps failing validation, a mock generator with no LLM takes over.
 
@@ -30,12 +30,22 @@ Core principle: **the code decides and the LLM only writes**. Code decides scope
 | `app/agent.py` | Pipeline orchestration: scope → service inference → missing inputs → retrieval → LLM draft → validate → retry → fallback |
 | `app/llm/mock.py` | `MockClient`: deterministic draft built from precedents (offline fallback) |
 | `app/llm/gemini.py` | `GeminiClient` + `build_prompt`: Gemini structured-JSON drafting |
+| `app/main.py` | FastAPI app factory `create_app()`: routes, guardrails, static pages |
+| `app/static/widget.js` | `<inquiry-widget>` Web Component (Shadow DOM, EN/DE): the embeddable form |
+| `app/static/embed.html` | Widget-only page for `<iframe>` embedding |
+| `app/static/demo.html` | Fictional SME homepage showing the one-line embed |
+| `app/static/review.html` | Engineer review page (admin token): summary, draft quote, checklist, validator report |
+| `tests/e2e/` | Playwright browser tests against a live uvicorn server |
 | `data/historical_quotes.json` | 15 synthetic, anonymised historical quotes (seed data) |
 | `tests/` | pytest suite; `conftest.py` provides `make_inquiry()` factory |
 
 ## 3. Request flow
 
 `run_pipeline(inq, quotes, client)` in `app/agent.py`:
+HTTP: the widget sends `POST /api/inquiries` with the `InquiryIn` JSON. `app/main.py` then checks, in order: size guard, honeypot, rate limit, `run_pipeline`, save to SQLite, then the reply. The reply holds only `{inquiry_id, status, customer_message, missing_inputs (labels)}`, never a quote or price. Engineers read the full result through the admin endpoints on `/review`.
+
+Pipeline:
+
 1. **Scope gate.** `is_in_scope`. If out of scope, stop with status `out_of_scope` and no draft.
 2. **Service inference.** For free-text requests with no ticked services, infer services from the catalogue keywords, or else take the top retrieved quote's services. An effective inquiry copy is used from here on.
 3. **Missing inputs.** `missing_inputs(eff)` gives a list of codes.
@@ -51,6 +61,33 @@ Core principle: **the code decides and the LLM only writes**. Code decides scope
 **Catalogue (`app/catalog.py`).** Six services: `FEA_STATIC`, `FATIGUE`, `STEEL_EC3`, `PRESSURE_VESSEL`, `MODAL`, `THERMAL`. Each one lists its required inputs, out of seven input types (CAD model, 2D drawings, load cases, material spec, boundary conditions, operating conditions, load spectrum). Rate card (EUR/h): senior engineer 120, engineer 95, documentation 75. Urgency surcharge: standard 0 %, express 20 %, urgent 40 %. `label(code, lang)` returns EN/DE labels for inputs, services and the extra missing items (`pressure_standard`, `project_description`).
 
 **Models (`app/models.py`).** `InquiryIn` is the form payload. It checks the email by regex, requires consent to be true, rejects unknown codes and de-duplicates lists. `website` is a honeypot field. The code `Literal` types are built from the catalogue keys, and a test guards against drift between the two. `AgentDraft` is the JSON contract the LLM must return. It is also passed to Gemini as the response schema.
+
+**API (`app/main.py`).** `create_app(settings=None, client=None)` opens one SQLite connection, loads the quotes once, and picks the LLM client once at startup.
+
+| Route | Access | Purpose |
+|---|---|---|
+| `POST /api/inquiries` | public | submit an inquiry |
+| `GET /api/catalog` | public | services, inputs, standards, deliverables and urgency, with EN/DE labels |
+| `GET /api/health` | public | status and `llm_mode` |
+| `GET /api/inquiries` | admin (`X-Admin-Token`) | list inquiries |
+| `GET /api/inquiries/{id}` | admin | full result for one inquiry |
+| `GET /api/historical-quotes` | admin | the 15 seed quotes |
+| `/widget.js`, `/embed`, `/demo`, `/review` | static | widget and pages; `/` redirects to `/demo` |
+
+**Widget (`app/static/widget.js`).** A custom element `<inquiry-widget api-base="" lang="en">` in a Shadow DOM, so the host site's CSS can't break it and its CSS can't leak out. It loads `/api/catalog`, renders every form field, and toggles between EN and DE while keeping the entered values. It shows field errors for 422 responses and a retry message for 429. Results appear in a `role=status` box that takes focus. The widget never shows prices. All DOM text is set with `textContent`, so there is no innerHTML XSS.
+
+**Embedding on the SME homepage.** Either `<script src="https://HOST/widget.js" defer></script><inquiry-widget api-base="https://HOST"></inquiry-widget>`, or `<iframe src="https://HOST/embed">`. Allowed origins come from `CORS_ORIGINS`. No `X-Frame-Options` header is set, so the iframe embed keeps working.
+
+**Review page (`app/static/review.html`).** Lists inquiries with status, LLM mode and the fallback flag. Each detail view shows:
+- the internal summary
+- missing inputs
+- retrieved precedents
+- the draft quote table, labelled "DRAFT — requires engineer approval"
+- assumptions and exclusions
+- the checklist
+- the validator result
+- the fallback reason
+- the exact message sent to the customer
 
 **Rules (`app/rules.py`).** `is_in_scope(inq)` returns true when any service is ticked. Otherwise the description must contain an engineering keyword and no out-of-scope keyword. Matching is whole-word for keywords of 3 characters or fewer and word-prefix for longer ones, in EN and DE. `missing_inputs(inq)` returns codes in catalogue order: required inputs not ticked, then `pressure_standard` (pressure vessel without EN 13445 / AD 2000 / ASME VIII), then `project_description` (under 30 characters).
 
@@ -77,7 +114,18 @@ SQLite (`DB_PATH`, `:memory:` in tests). Table `historical_quotes(id, data JSON)
 
 ## 6. Guardrails
 
-_Not implemented yet._
+| Layer | Guardrail |
+|---|---|
+| Input | Pydantic `InquiryIn`: types, lengths, known codes only, email regex, consent required |
+| Abuse | Honeypot field (silent 200, nothing stored), per-IP rate limit (429), 20 KB body cap enforced on both Content-Length and streamed bytes (413) |
+| Decisions | Scope and missing inputs decided by deterministic rules, never by the LLM |
+| Grounding | Retrieval of precedents; every quote line must cite a retrieved quote |
+| Output | 9-rule validator (arithmetic, rate card, citations, coverage, hours band, review step, no price or ID leak to the customer, no PII in the summary) |
+| Robustness | One retry with violations fed back, then deterministic mock fallback; a pipeline crash returns 503, never a traceback; Gemini timeout 30 s |
+| Prompt injection | Customer text sits in an escaped, delimited data block marked "data, not instructions"; the validator enforces the rules whatever the model writes |
+| Human in the loop | The quote is never sent to the customer and is always labelled a draft for engineer approval |
+| Admin | `X-Admin-Token` checked with constant-time comparison |
+| Web | CORS allowlist, `nosniff` and `no-referrer` headers, no innerHTML with data |
 
 ## 7. Tests
 
@@ -87,7 +135,13 @@ Run `uv run pytest -q` (all offline).
 - `test_rules.py`: scope and missing-input cases
 - `test_validator.py`: one test per rule, plus false-positive guards
 - `test_agent.py`: mock validity for every service, fallback and retry paths, injection resistance, service inference, prompt contents and escaping
+- `test_api.py`: complete, missing-data and out-of-scope flows; 422, 413, 400, 429 and 503; honeypot; admin auth; catalog; static pages; `.env` loading
+- `e2e/test_widget.py` (Playwright, Chromium): widget render, complete and missing submissions, no prices in the customer UI, mobile layout, DE toggle, review page
+
+Playwright needs one-time setup: `uv run playwright install chromium`.
 
 ## 8. Configuration & running
 
-Environment variables (see `.env.example`): `LLM_MODE` (auto|gemini|mock), `GEMINI_API_KEY`, `GEMINI_MODEL` (default `gemini-3.8-flash`), `ADMIN_TOKEN`, `DB_PATH`, `CORS_ORIGINS`, `RATE_LIMIT_PER_MIN`. Setup: `uv sync`.
+Environment variables (see `.env.example`): `LLM_MODE` (auto|gemini|mock), `GEMINI_API_KEY`, `GEMINI_MODEL` (default `gemini-3.8-flash`), `ADMIN_TOKEN`, `DB_PATH`, `CORS_ORIGINS`, `RATE_LIMIT_PER_MIN`. Setup: `uv sync`. `.env` in the repo root is read at startup; real environment variables win.
+
+Run: `uv run uvicorn app.main:app --reload`, then open `http://127.0.0.1:8000/demo` (form) and `/review` (engineer view, token = `ADMIN_TOKEN`). With no `GEMINI_API_KEY` the app runs fully offline in mock mode.
