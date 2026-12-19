@@ -1,5 +1,5 @@
 """Pipeline: scope -> infer -> missing -> retrieve -> draft (retry, mock fallback) -> validate."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from app.catalog import SERVICES
 from app.config import Settings
@@ -22,6 +22,7 @@ class PipelineResult:
     fallback_used: bool
     fallback_reason: str | None
     attempts: int
+    services: list[str] = field(default_factory=list)
 
 
 def get_client(s: Settings):
@@ -34,7 +35,8 @@ def get_client(s: Settings):
 
 def _infer_services(inq: InquiryIn, quotes: list[dict]) -> list[str]:
     hits = [c for c, s in SERVICES.items() if _has(inq.description, s["keywords"])]
-    return hits or list(retrieve(inq, quotes, k=1)[0]["services"])
+    top = retrieve(inq, quotes, k=1) if quotes else []
+    return hits or (list(top[0]["services"]) if top else [])
 
 
 def run_pipeline(inq: InquiryIn, quotes: list[dict], client) -> PipelineResult:
@@ -42,7 +44,7 @@ def run_pipeline(inq: InquiryIn, quotes: list[dict], client) -> PipelineResult:
         return PipelineResult("out_of_scope", [], [], None, [], client.name, False, None, 0)
     eff = inq if inq.services else inq.model_copy(update={"services": _infer_services(inq, quotes)})
     missing = missing_inputs(eff)
-    retrieved = retrieve(eff, quotes)
+    retrieved = retrieve(eff, quotes) if quotes else []
     viol: list[str] = []
     draft, attempts, reason = None, 0, ""
     for _ in range(2):
@@ -52,8 +54,8 @@ def run_pipeline(inq: InquiryIn, quotes: list[dict], client) -> PipelineResult:
             viol = validate(draft, eff, retrieved, missing)
             reason = f"validation failed twice: {viol[0]}" if viol else ""
         except Exception as e:  # any client failure counts as a failed attempt
-            draft, viol = None, [f"error: {e}"]
-            reason = f"{client.name} error: {str(e) or type(e).__name__}"
+            draft, viol = None, ["error: previous attempt failed (invalid or no response)"]
+            reason = f"{client.name} error: {str(e) or type(e).__name__}"[:200]
         if not viol:
             break
     fallback = bool(viol)
@@ -62,7 +64,7 @@ def run_pipeline(inq: InquiryIn, quotes: list[dict], client) -> PipelineResult:
         viol = validate(draft, eff, retrieved, missing)
     return PipelineResult(
         "needs_info" if missing else "ready_for_review", missing, [r["id"] for r in retrieved],
-        draft, viol, client.name, fallback, reason if fallback else None, attempts,
+        draft, viol, client.name, fallback, reason if fallback else None, attempts, eff.services,
     )
 
 

@@ -47,7 +47,7 @@ class MockClient:
             f"Customer requests: {', '.join(label(s, 'en') for s in inq.services)}. "
             f"Urgency is {inq.urgency}. "
             f"Inputs provided: {', '.join(inq.inputs) or 'none'}. Inputs missing: {', '.join(ctx.missing) or 'none'}. "
-            f"Draft is scaled from similar past quotes: {', '.join(dict.fromkeys(cited)) or 'none'}. "
+            f"Draft hours are copied from similar past quotes: {', '.join(dict.fromkeys(cited)) or 'none'}. "
             "Engineer must review hours before any offer is sent."
         )
         return {
