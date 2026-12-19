@@ -15,14 +15,19 @@ def connect(path: str) -> sqlite3.Connection:
 def init_db(conn: sqlite3.Connection) -> None:
     conn.executescript(
         """
-        CREATE TABLE IF NOT EXISTS historical_quotes (id TEXT PRIMARY KEY, data TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS historical_quotes (id TEXT PRIMARY KEY, data TEXT NOT NULL, imported INTEGER NOT NULL DEFAULT 0);
         CREATE TABLE IF NOT EXISTS inquiries (
             id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT NOT NULL, payload TEXT NOT NULL,
             status TEXT NOT NULL, result TEXT NOT NULL, llm_mode TEXT NOT NULL, fallback_used INTEGER NOT NULL);
         """
     )
-    conn.executemany(  # refresh seed rows on every start so an old local DB gets new fields
-        "INSERT OR REPLACE INTO historical_quotes (id, data) VALUES (?, ?)",
+    try:
+        conn.execute("ALTER TABLE historical_quotes ADD COLUMN imported INTEGER NOT NULL DEFAULT 0")
+    except sqlite3.OperationalError:
+        pass  # column already there
+    conn.executemany(  # refresh seed rows on every start, but never overwrite an imported correction
+        "INSERT INTO historical_quotes (id, data) VALUES (?, ?) "
+        "ON CONFLICT(id) DO UPDATE SET data = excluded.data WHERE historical_quotes.imported = 0",
         [(q["id"], json.dumps(q)) for q in json.loads(SEED.read_text(encoding="utf-8"))],
     )
     conn.commit()
@@ -59,6 +64,6 @@ def list_inquiries(conn) -> list[dict]:
 
 
 def add_quotes(conn: sqlite3.Connection, quotes: list[dict]) -> int:
-    conn.executemany("INSERT OR REPLACE INTO historical_quotes (id, data) VALUES (?, ?)", [(q["id"], json.dumps(q)) for q in quotes])
+    conn.executemany("INSERT OR REPLACE INTO historical_quotes (id, data, imported) VALUES (?, ?, 1)", [(q["id"], json.dumps(q)) for q in quotes])
     conn.commit()
     return len(quotes)

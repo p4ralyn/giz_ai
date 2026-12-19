@@ -1,15 +1,19 @@
 """Historical quote import: JSON / CSV / PDF -> validated HistoricalQuote. Bad rows are reported, good ones kept."""
 import csv
+import datetime
 import io
 import json
+import re
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from app.catalog import RATES
 from app.models import Role, ServiceCode, StandardCode
-from app.policy import totals
-from app.validator import _EMAIL, _PHONE, _PRICE
+from app.policy import LINE_HOURS, SURCHARGE, totals
+from app.validator import _EMAIL, _PRICE, _has_phone
+
+_STD_REF = re.compile(r"\b(?:EN|DIN|ISO|ASME|AD|FKM)[ -]\d[\d.-]*(?: \d{4})?\b")  # EN 13445-3 2021: digits, not a phone
 
 
 class HLine(BaseModel):
@@ -18,7 +22,7 @@ class HLine(BaseModel):
     task: str = Field(min_length=1, max_length=200)
     service: ServiceCode
     role: Role
-    hours: float = Field(gt=0, le=1000)
+    hours: float = Field(ge=LINE_HOURS[0], le=LINE_HOURS[1])
     rate: float
     actual_hours: float | None = Field(default=None, ge=0, le=2000)
 
@@ -48,7 +52,7 @@ class HistoricalQuote(BaseModel):
     @model_validator(mode="after")
     def _consistent(self):
         for s in [self.title, self.description, *self.lessons, *(li.task for li in self.line_items)]:
-            if _PRICE.search(s) or _EMAIL.search(s) or _PHONE.search(s):
+            if _PRICE.search(s) or _EMAIL.search(s) or _has_phone(_STD_REF.sub("", s)):
                 raise ValueError("free text contains a price, id, email or phone number")
         extra = {li.service for li in self.line_items} - set(self.services)
         if extra:
@@ -119,12 +123,15 @@ def from_csv(text: str):
     return _validate(raws)
 
 
+_rates = ", ".join(f"{r} {v}" for r, v in RATES.items())
+_sur = ", ".join(f"{u} {v}" for u, v in SURCHARGE.items())
 PDF_PROMPT = ("Extract this engineering quote into the given JSON schema. Use ids like HQ-2024-101 if the document "
-              "has none. Rates must be EUR/h: senior_engineer 120, engineer 95, documentation 75. "
-              "total_eur = sum(hours*rate) x (1 + surcharge: standard 0, express 0.2, urgent 0.4). Only output the JSON.")
+              "has none. If the document has no quote id, set id to an empty string. "
+              f"Rates must be EUR/h: {_rates}. "
+              f"total_eur = sum(hours*rate) x (1 + surcharge: {_sur}). Only output the JSON.")
 
 
-def from_pdf(data: bytes, client):
+def from_pdf(data: bytes, client, taken: set[str] = frozenset()):
     if not data.startswith(b"%PDF"):
         return [], [{"id": None, "error": "not a PDF file"}]
     try:
@@ -133,4 +140,14 @@ def from_pdf(data: bytes, client):
         return [], [{"id": None, "error": "PDF extraction failed"}]
     if out is None:
         return [], [{"id": None, "error": "PDF import needs the live AI model"}]
-    return _validate(out.get("quotes", [out]) if isinstance(out, dict) else out)
+    raws = out.get("quotes", [out]) if isinstance(out, dict) else out
+    if not isinstance(raws, list):
+        return [], [{"id": None, "error": "expected a list of quotes"}]
+    used, n, yr = set(taken), 900, datetime.date.today().year
+    for r in raws:
+        if isinstance(r, dict) and not str(r.get("id") or "").strip():
+            while f"HQ-{yr}-{n + 1:03d}" in used:
+                n += 1
+            r["id"] = f"HQ-{yr}-{n + 1:03d}"
+            used.add(r["id"])
+    return _validate(raws)
