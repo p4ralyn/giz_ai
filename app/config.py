@@ -1,5 +1,8 @@
 import os
 from dataclasses import dataclass
+from pathlib import Path
+
+ENV_FILE = Path(__file__).parent.parent / ".env"
 
 
 @dataclass(frozen=True)
@@ -13,7 +16,19 @@ class Settings:
     rate_limit_per_min: int = 10
 
 
-def load_settings() -> Settings:
+def _load_env_file(path: Path) -> None:
+    if not path.is_file():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        os.environ.setdefault(k.strip(), v.strip().strip("\"'"))
+
+
+def load_settings(env_file: Path = ENV_FILE) -> Settings:
+    _load_env_file(env_file)
     e = os.environ.get
     return Settings(
         llm_mode=e("LLM_MODE", "auto"),
