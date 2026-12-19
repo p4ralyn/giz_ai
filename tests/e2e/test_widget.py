@@ -213,3 +213,18 @@ def test_drawing_upload_in_mock_mode_shows_live_ai_hint(page, live_server):
     page.goto(f"{live_server}/demo")
     page.get_by_test_id("drawing-file").set_input_files("data/samples/drawing_bracket.png")
     expect(page.get_by_test_id("hints")).to_contain_text("needs the live AI model")
+
+
+def test_out_of_range_value_flagged_live(page, live_server):
+    page.goto(f"{live_server}/demo")
+    page.get_by_test_id("service-PRESSURE_VESSEL").check()
+    inp = page.get_by_test_id("fld-design_pressure_bar")
+    inp.click()
+    inp.fill("1200")
+    item = page.get_by_test_id("fb-invalid-design_pressure_bar")
+    expect(item).to_be_visible(timeout=2000)
+    expect(inp).to_be_focused()
+    expect(inp).to_have_class(re.compile("bad"))
+    inp.fill("16")
+    expect(item).to_have_count(0, timeout=2000)
+    expect(inp).not_to_have_class(re.compile("bad"))

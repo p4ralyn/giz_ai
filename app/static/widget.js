@@ -102,7 +102,7 @@ class InquiryWidget extends HTMLElement {
     this.s = { name: "", email: "", company: "", country: "", description: "", consent: false,
       urgency: "standard", v: {}, assume: new Set(), prov: {}, extra: [], services: new Set(), standards: new Set(), inputs: new Set(), deliverables: new Set() };
     this.result = null; this.sending = false; this.bad = new Set();
-    this.val = null; this.sug = []; this.hints = []; this.parseMsg = ""; this.seq = 0; this.aseq = 0;
+    this.val = null; this.sug = []; this.hints = []; this.parseMsg = ""; this.seq = 0; this.aseq = 0; this.invalid = [];
     this.root = this.attachShadow({ mode: "open" });
     this.load();
   }
@@ -237,8 +237,10 @@ class InquiryWidget extends HTMLElement {
       const n = ++this.seq;
       try {
         const r = await fetch(this.api + "/api/intake/validate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(this.payload()) });
-        if (!r.ok || n !== this.seq) return;
-        this.val = await r.json();
+        if (n !== this.seq) return;
+        if (r.status === 422) this.invalid = badFields(await r.json().catch(() => ({})));
+        else if (r.ok) { this.val = await r.json(); this.invalid = []; }
+        else return;
         this.paintMeter();
       } catch { /* meter stays as is */ }
     });
@@ -257,16 +259,24 @@ class InquiryWidget extends HTMLElement {
   }
 
   paintMeter() {
-    const v = this.val, m = this.meter;
-    if (!v || !m) return;
-    m.dataset.readiness = v.readiness;
-    m.querySelector(".lvl").textContent = T.ready[v.readiness] || v.readiness;
-    m.querySelector(".pct").textContent = `${v.completion_pct}% ${T.pct}`;
-    const bar = m.querySelector(".bar");
-    bar.setAttribute("aria-valuenow", String(v.completion_pct));
-    bar.firstChild.style.width = v.completion_pct + "%";
+    const v = this.val || {}, m = this.meter, inv = this.invalid || [];
+    if (!m || (!this.val && !inv.length)) return;
+    if (this.val) {
+      m.dataset.readiness = v.readiness;
+      m.querySelector(".lvl").textContent = T.ready[v.readiness] || v.readiness;
+      m.querySelector(".pct").textContent = `${v.completion_pct}% ${T.pct}`;
+      const bar = m.querySelector(".bar");
+      bar.setAttribute("aria-valuenow", String(v.completion_pct));
+      bar.firstChild.style.width = v.completion_pct + "%";
+    }
+    this.root.querySelectorAll('[data-testid^="fld-"]').forEach((c) => {
+      const bad = inv.includes(c.getAttribute("data-testid").slice(4));
+      c.classList.toggle("bad", bad);
+      bad ? c.setAttribute("aria-invalid", "true") : c.removeAttribute("aria-invalid");
+    });
     const keep = this.root.activeElement && this.root.activeElement.getAttribute("data-testid");
-    this.fb.replaceChildren(...(v.feedback || []).map((x) => {
+    const bads = inv.map((c) => el("li", { "data-testid": "fb-invalid-" + c }, el("span", { class: "sev block blocker" }, T.sev.blocker), "Please check: " + ((this.fields.find((f) => f.code === c) || {}).label || T.f[c] || c)));
+    this.fb.replaceChildren(...bads, ...(v.feedback || []).map((x) => {
       const li = el("li", { "data-testid": "fb-" + x.field }, el("span", { class: "sev " + x.severity }, T.sev[x.severity] || x.severity), x.message);
       if ((x.quick_replies || []).length) {
         const chips = el("div", { class: "chips" });
@@ -455,7 +465,7 @@ class InquiryWidget extends HTMLElement {
       if (r.ok) this.result = { kind: "ok", data: await r.json() };
       else if (r.status === 422) {
         const d = await r.json().catch(() => ({}));
-        const fields = [...new Set((Array.isArray(d.detail) ? d.detail : []).map((x) => ((x.loc || []).filter((p) => typeof p === "string").pop())).filter((f) => f && f !== "body"))];
+        const fields = badFields(d);
         this.bad = new Set(fields);
         this.result = { kind: "invalid", data: fields };
       } else this.result = { kind: r.status === 429 ? "rate" : "net" };
@@ -480,6 +490,10 @@ class InquiryWidget extends HTMLElement {
       b.replaceChildren(el("p", t.fix), el("ul", null, ...data.map((f) => el("li", t.f[f] || (this.fields.find((x) => x.code === f) || {}).label || f))));
     } else b.replaceChildren(el("p", kind === "rate" ? t.rate : t.netErr));
   }
+}
+
+function badFields(d) {
+  return [...new Set((Array.isArray(d.detail) ? d.detail : []).map((x) => ((x.loc || []).filter((p) => typeof p === "string").pop())).filter((f) => f && f !== "body"))];
 }
 
 if (!customElements.get("inquiry-widget")) customElements.define("inquiry-widget", InquiryWidget);
