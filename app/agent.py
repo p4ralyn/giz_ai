@@ -1,0 +1,78 @@
+"""Pipeline: scope -> infer -> missing -> retrieve -> draft (retry, mock fallback) -> validate."""
+from dataclasses import dataclass
+
+from app.catalog import SERVICES
+from app.config import Settings
+from app.llm.gemini import GeminiClient
+from app.llm.mock import MockClient
+from app.models import DraftContext, InquiryIn
+from app.retrieval import retrieve
+from app.rules import _has, is_in_scope, missing_inputs
+from app.validator import validate
+
+
+@dataclass
+class PipelineResult:
+    status: str
+    missing: list[str]
+    retrieved_ids: list[str]
+    draft: dict | None
+    violations: list[str]
+    llm_mode: str
+    fallback_used: bool
+    fallback_reason: str | None
+    attempts: int
+
+
+def get_client(s: Settings):
+    if s.llm_mode == "mock" or (s.llm_mode == "auto" and not s.gemini_api_key):
+        return MockClient()
+    if not s.gemini_api_key:
+        raise ValueError("GEMINI_API_KEY required when LLM_MODE=gemini")
+    return GeminiClient(s.gemini_api_key, s.gemini_model)
+
+
+def _infer_services(inq: InquiryIn, quotes: list[dict]) -> list[str]:
+    hits = [c for c, s in SERVICES.items() if _has(inq.description, s["keywords"])]
+    return hits or list(retrieve(inq, quotes, k=1)[0]["services"])
+
+
+def run_pipeline(inq: InquiryIn, quotes: list[dict], client) -> PipelineResult:
+    if not is_in_scope(inq):
+        return PipelineResult("out_of_scope", [], [], None, [], client.name, False, None, 0)
+    eff = inq if inq.services else inq.model_copy(update={"services": _infer_services(inq, quotes)})
+    missing = missing_inputs(eff)
+    retrieved = retrieve(eff, quotes)
+    viol: list[str] = []
+    draft, attempts, reason = None, 0, ""
+    for _ in range(2):
+        attempts += 1
+        try:
+            draft = client.generate_draft(DraftContext(eff, retrieved, missing, viol))
+            viol = validate(draft, eff, retrieved, missing)
+            reason = f"validation failed twice: {viol[0]}" if viol else ""
+        except Exception as e:  # any client failure counts as a failed attempt
+            draft, viol = None, [f"error: {e}"]
+            reason = f"{client.name} error: {str(e) or type(e).__name__}"
+        if not viol:
+            break
+    fallback = bool(viol)
+    if fallback:
+        draft = MockClient().generate_draft(DraftContext(eff, retrieved, missing))
+        viol = validate(draft, eff, retrieved, missing)
+    return PipelineResult(
+        "needs_info" if missing else "ready_for_review", missing, [r["id"] for r in retrieved],
+        draft, viol, client.name, fallback, reason if fallback else None, attempts,
+    )
+
+
+_DECLINE = {
+    "en": "Thank you for your inquiry. We specialise in engineering calculations (FEA, fatigue, steel structures, pressure vessels, vibration, thermal), so unfortunately we cannot help with this request.",
+    "de": "Vielen Dank für Ihre Anfrage. Wir sind auf Berechnungen im Ingenieurwesen spezialisiert (FEM, Ermüdung, Stahlbau, Druckbehälter, Schwingung, Thermik) und können Ihnen bei dieser Anfrage leider nicht helfen.",
+}
+
+
+def customer_message(result: PipelineResult, lang: str) -> str:
+    if result.status == "out_of_scope":
+        return _DECLINE[lang]
+    return result.draft["customer_feedback"]
