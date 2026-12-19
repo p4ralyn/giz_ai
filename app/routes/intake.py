@@ -14,7 +14,7 @@ router = APIRouter()
 @router.post("/api/intake/validate")
 def validate(draft: IntakeDraft, request: Request):
     s = request.app.state
-    s.throttle(request.client.host if request.client else "?", s.settings.rate_limit_per_min)
+    s.throttle("validate:" + (request.client.host if request.client else "?"), 60)
     return asdict(assess(draft))
 
 

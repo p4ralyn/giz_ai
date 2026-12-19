@@ -70,9 +70,15 @@ def test_deliverable_level_required_for_all_services():
 
 
 def test_legacy_ticks_satisfy_overlapping_fields():
-    i = assess(IntakeDraft(services=["FEA_STATIC"], description=DESC, deliverables=["report"],
-                           inputs=["cad_model", "load_cases", "material_spec", "boundary_conditions"]))
+    i = assess(IntakeDraft(services=["FEA_STATIC"], description=DESC, deliverables=["report"], load_case_bucket="1_2",
+                           inputs=["cad_model", "material_spec", "boundary_conditions"]))
     assert i.missing == []
+
+
+def test_ticks_do_not_replace_load_case_bucket_or_cycles():
+    i = assess(IntakeDraft(services=["FEA_STATIC", "FATIGUE"], description=DESC, deliverables=["report"],
+                           inputs=["cad_model", "load_cases", "load_spectrum", "material_spec", "boundary_conditions"]))
+    assert i.missing == ["load_case_bucket", "target_load_cycles"] and i.readiness == "INCOMPLETE"
 
 
 def test_pressure_vessel_tick_does_not_replace_design_pressure():
@@ -156,7 +162,29 @@ def test_policy_line_rejected_when_not_an_adjustment(good):
     d = copy.deepcopy(d)
     d["quote"]["line_items"].append(_line("Free extra", "FEA_STATIC", "engineer", 5, ["POLICY"]))
     d["quote"]["subtotal"] = d["quote"]["total"] = sum(li["amount"] for li in d["quote"]["line_items"])
-    assert any("POLICY" in v for v in check((inq, d)))
+    assert any(v.startswith("policy:") for v in check((inq, d)))
+
+
+def _policy_draft(good, mutate):
+    inq, d = _with_policy(good, load_case_bucket="3_5")
+    mutate(d["quote"]["line_items"])
+    d["quote"]["subtotal"] = d["quote"]["total"] = sum(li["amount"] for li in d["quote"]["line_items"])
+    return check((inq, d))
+
+
+def test_policy_duplicate_line_rejected(good):
+    assert any(v.startswith("policy:") for v in _policy_draft(good, lambda li: li.append(dict(li[-1]))))
+
+
+def test_policy_omitted_required_line_rejected(good):
+    assert any(v.startswith("policy:") for v in _policy_draft(good, lambda li: li.pop()))
+
+
+def test_policy_wrong_hours_rejected(good):
+    def bump(li):
+        li[-1]["hours"] = 4
+        li[-1]["amount"] = 4 * li[-1]["rate"]
+    assert any(v.startswith("policy:") for v in _policy_draft(good, bump))
 
 
 def test_rule_10_assumption_must_be_in_quote(good):
@@ -232,8 +260,8 @@ def test_validate_is_rate_limited(tmp_path):
     from app.config import Settings
     from app.main import create_app
     c = TestClient(create_app(Settings(llm_mode="mock", db_path=str(tmp_path / "r.db"), rate_limit_per_min=2, admin_token="t")))
-    codes = [c.post("/api/intake/validate", json={}).status_code for _ in range(3)]
-    assert codes == [200, 200, 429]
+    codes = [c.post("/api/intake/validate", json={}).status_code for _ in range(61)]
+    assert codes[:60] == [200] * 60 and codes[60] == 429
 
 
 def test_catalog_lists_fields(api):
@@ -252,9 +280,11 @@ def test_inquiry_response_has_readiness_and_assumptions(api):
 
 def test_size_guard_per_path(api):
     big = "x" * 30_000
-    assert api.post("/api/intake/validate", content=big, headers={"content-type": "application/json"}).status_code == 413
-    # big-cap paths accept 30 KB at the guard (404/405/422 from routing, not 413)
-    assert api.post("/api/intake/parse-drawing", content=big, headers={"content-type": "application/json"}).status_code != 413
+    h = {"content-type": "application/json"}
+    assert api.post("/api/intake/validate", content=big, headers=h).status_code == 413
+    # 30 KB passes the 8 MB guard (route may still 404/405/422 until it exists)
+    assert api.post("/api/intake/parse-drawing", content=big, headers=h).status_code != 413
+    assert api.post("/api/intake/parse-drawing", content="{}", headers=h | {"content-length": "9000000"}).status_code == 413
 
 
 def test_seed_quotes_have_actual_hours_and_lessons():
