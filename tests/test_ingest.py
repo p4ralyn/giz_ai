@@ -146,3 +146,79 @@ def test_import_big_body_needs_token(api):
     assert api.post("/api/admin/quotes/import", json=body).status_code == 413
     assert api.post("/api/admin/quotes/import", json=body, headers={"X-Admin-Token": "wrong"}).status_code == 413
     assert api.post("/api/admin/quotes/import", json=body, headers=H).status_code == 200
+
+
+def _with_hours(h, qid="HQ-2024-910"):
+    from app.policy import totals
+    d = seed0()
+    d["id"] = qid
+    d["line_items"] = [dict(d["line_items"][0], hours=h, actual_hours=None)]
+    d["services"] = [d["line_items"][0]["service"]]
+    d["total_eur"] = totals([h * d["line_items"][0]["rate"]], d["urgency"])[2]
+    return d
+
+
+def test_import_rejects_line_hours_outside_validator_band():
+    q, e = ingest.from_json(json.dumps([_with_hours(120)]))
+    assert q == [] and "hours" in e[0]["error"]
+    for h in (0.5, 80):
+        assert len(ingest.from_json(json.dumps([_with_hours(h)]))[0]) == 1
+
+
+def test_import_allows_dates_and_standard_refs():
+    d = seed0()
+    d["id"] = "HQ-2024-911"
+    d["description"] = "Revision dated 2024-03-15 per EN 13445-3 2021"
+    assert len(ingest.from_json(json.dumps([d]))[0]) == 1
+
+
+def test_pdf_prompt_uses_policy_numbers():
+    from app.policy import RATES, SURCHARGE
+    for v in [*RATES.values(), *SURCHARGE.values()]:
+        assert str(v) in ingest.PDF_PROMPT
+
+
+def test_pdf_without_ids_get_unique_free_ids():
+    import datetime
+    a, b = seed0(), seed0()
+    a.pop("id")
+    b["id"] = "  "
+
+    class C:
+        def extract_json(self, *args):
+            return {"quotes": [a, b]}
+
+    taken = {f"HQ-{datetime.date.today().year}-901"}
+    q, e = ingest.from_pdf(b"%PDF-x", C(), taken)
+    ids = [x.id for x in q]
+    assert e == [] and len(set(ids)) == 2 and not set(ids) & taken
+
+
+def test_imported_seed_correction_survives_restart(tmp_path):
+    c = connect(str(tmp_path / "t.db"))
+    init_db(c)
+    q = next(x for x in load_quotes(c) if x["id"] == "HQ-2025-003")
+    add_quotes(c, [dict(q, title="Corrected title")])
+    init_db(c)
+    assert next(x for x in load_quotes(c) if x["id"] == "HQ-2025-003")["title"] == "Corrected title"
+
+
+def test_old_two_column_db_still_starts(tmp_path):
+    c = connect(str(tmp_path / "old.db"))
+    c.execute("CREATE TABLE historical_quotes (id TEXT PRIMARY KEY, data TEXT NOT NULL)")
+    c.execute("INSERT INTO historical_quotes VALUES ('HQ-2020-001', '{}')")
+    init_db(c)
+    assert len(load_quotes(c)) >= 15
+
+
+def test_labelled_phones_rejected_standard_refs_accepted():
+    for txt in ("TEL 0170 1234567", "FAX 030-1234567", "TEL 4917012345678"):
+        d = seed0()
+        d["id"] = "HQ-2024-912"
+        d["description"] = txt
+        assert ingest.from_json(json.dumps([d]))[0] == [], txt
+    for txt in ("EN 13445-3 2021", "DIN EN 13445-3 2021"):
+        d = seed0()
+        d["id"] = "HQ-2024-912"
+        d["description"] = txt
+        assert len(ingest.from_json(json.dumps([d]))[0]) == 1, txt

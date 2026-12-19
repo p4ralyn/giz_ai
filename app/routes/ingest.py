@@ -29,7 +29,7 @@ def import_quotes(body: ImportIn, request: Request):
             raw = base64.b64decode(body.content, validate=True)
         except (binascii.Error, ValueError):
             raise HTTPException(400, "content must be base64")
-        quotes, errors = ingest.from_pdf(raw, s.client)
+        quotes, errors = ingest.from_pdf(raw, s.client, {q["id"] for q in s.quotes})
     else:
         quotes, errors = (ingest.from_json if body.format == "json" else ingest.from_csv)(body.content)
     uniq = {q.id: q.model_dump() for q in quotes}  # duplicate ids in one batch: last wins
