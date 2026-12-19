@@ -14,6 +14,13 @@ Core principle: **the code decides and the LLM only writes**. Code decides scope
 
 Intake model: the form is organised in six pillars, **geometry, material, loads, supports and boundary conditions, design basis (standards), deliverable level**. One flat field set, `IntakeFields`, backs all of them. Each depth field can be answered, or marked "not sure" (`assume`) so the engineer proposes a value and the quote records it as an assumption. Every filled field can carry a provenance (`user_form`, `nl_text`, `vision_drawing`).
 
+Final-review fixes now in the code:
+- `operating_conditions` counts as provided when ticked, or when a design pressure or temperature is given.
+- The 3D CAD rebuild applies to 2D drawings only when a requested service needs a 3D model. A rough sketch always triggers it, and a CAD model or existing FEA model never does. Complete pressure-vessel and Eurocode 3 inquiries with drawings can therefore reach FIXED_QUOTE_READY.
+- `init_db` upserts the seed quotes on every start, so a stale local DB picks up `actual_hours` and `lessons`.
+- A wrong admin token on the import route counts toward the 5-attempt lockout inside the size guard, and a locked IP gets a 429 before its body is read.
+- Requested extra scope goes into the Gemini prompt. The printed quote marks it "Not priced unless listed above — engineer to confirm".
+
 ## 2. Repository layout
 
 | Path | Purpose |
