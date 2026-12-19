@@ -5,6 +5,7 @@ from itertools import zip_longest
 
 from app.catalog import label
 from app.retrieval import retrieve
+from app.rules import infer_services
 
 _GENERIC = ("review", "report", "meeting", "kick-off", "admin")
 _CUR = r"(?:[€$£]|eur(?:os?)?\b|usd\b|chf\b|gbp\b|dollars?\b)"
@@ -24,7 +25,7 @@ def suggest(draft, quotes: list[dict]) -> list[dict]:
     if not draft.services and not draft.description.strip():
         return []
     top = retrieve(draft, quotes) if quotes else []
-    services = list(draft.services) or sorted({s for q in top[:1] for s in q["services"]})
+    services = list(draft.services) or infer_services(draft, quotes)
     implied = " ".join(draft.extra_scope).lower()
     sectors = tuple(q.get("client_sector", "") for q in quotes)
     seen: set[str] = set()

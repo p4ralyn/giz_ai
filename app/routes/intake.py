@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 from app import extract
 from app.intake import assess
 from app.models import IntakeDraft
+from app.rules import infer_services, is_in_scope
 
 router = APIRouter()
 
@@ -15,6 +16,8 @@ router = APIRouter()
 def validate(draft: IntakeDraft, request: Request):
     s = request.app.state
     s.throttle("validate:" + (request.client.host if request.client else "?"), 60)
+    if not draft.services and is_in_scope(draft):  # same gate as submit
+        draft = draft.model_copy(update={"services": infer_services(draft, s.quotes)})
     return asdict(assess(draft))
 
 
@@ -44,7 +47,7 @@ def _respond(request: Request, current: IntakeDraft, fields: dict, hints: list[s
 def parse_text(body: ParseText, request: Request):
     s = request.app.state
     s.throttle("parse:" + (request.client.host if request.client else "?"), 30)
-    fields, hints = extract.from_text(body.text, s.client)
+    fields, hints = extract.from_text(body.text, s.client, bool(body.current.services))
     return _respond(request, body.current, fields, hints, "nl_text")
 
 

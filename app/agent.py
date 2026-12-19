@@ -4,14 +4,13 @@ import logging
 from dataclasses import asdict, dataclass, field
 
 from app import policy, risk
-from app.catalog import SERVICES
 from app.config import Settings
 from app.llm.gemini import GeminiClient
 from app.llm.mock import MockClient
 from app.models import DraftContext, InquiryIn
 from app.retrieval import retrieve
 from app.intake import assess
-from app.rules import _has, is_in_scope
+from app.rules import infer_services, is_in_scope
 from app.validator import validate
 
 log = logging.getLogger(__name__)
@@ -49,12 +48,6 @@ def get_client(s: Settings):
     return GeminiClient(s.gemini_api_key, s.gemini_model, max_concurrent=s.llm_max_concurrent, daily_limit=s.llm_daily_limit)
 
 
-def _infer_services(inq: InquiryIn, quotes: list[dict]) -> list[str]:
-    hits = [c for c, s in SERVICES.items() if _has(inq.description, s["keywords"])]
-    top = retrieve(inq, quotes, k=1) if quotes else []
-    return hits or (list(top[0]["services"]) if top else [])
-
-
 _TWO_PHASE_NOTE = "Two-phase offer: phase 1 feasibility on the rough sketch, phase 2 auditable verification once geometry and loads are confirmed"
 _TWO_PHASE_STEP = {"step": "Prepare two-phase offer (feasibility first, auditable verification second)", "role": "senior_engineer"}
 
@@ -82,7 +75,7 @@ def run_pipeline(inq: InquiryIn, quotes: list[dict], client) -> PipelineResult:
             status="out_of_scope", missing=[], retrieved_ids=[], draft=None, violations=[], llm_mode=client.name,
             fallback_used=False, fallback_reason=None, attempts=0, customer_message=_DECLINE,
         )
-    eff = inq if inq.services else inq.model_copy(update={"services": _infer_services(inq, quotes)})
+    eff = inq if inq.services else inq.model_copy(update={"services": infer_services(inq, quotes)})
     intake = assess(eff)
     missing = intake.missing
     retrieved = retrieve(eff, quotes) if quotes else []
