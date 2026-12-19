@@ -45,9 +45,18 @@ class SizeGuard:
             return await self.app(scope, receive, send)
         code, cap = None, MAX_BODY
         if scope["path"] in BODY_CAPS:  # big cap only for authenticated admin imports; drawing upload is public
-            tok = dict(scope["headers"]).get(b"x-admin-token", b"")
-            if scope["path"] != "/api/admin/quotes/import" or secrets.compare_digest(tok, scope["app"].state.settings.admin_token.encode()):
+            st = scope["app"].state
+            if scope["path"] != "/api/admin/quotes/import":
                 cap = BODY_CAPS[scope["path"]]
+            else:
+                host = scope["client"][0] if scope.get("client") else "?"
+                if st.admin_locked(host):  # locked out: refuse before reading the body
+                    return await JSONResponse({"detail": "Too many requests"}, status_code=429)(scope, receive, send)
+                if secrets.compare_digest(dict(scope["headers"]).get(b"x-admin-token", b""), st.settings.admin_token.encode()):
+                    cap = BODY_CAPS[scope["path"]]
+                else:
+                    st.admin_fail(host)
+                    scope["admin_counted"] = True  # the admin dependency must not count this failure twice
         try:
             cl = dict(scope["headers"]).get(b"content-length")
             if cl is not None and int(cl) > cap:
@@ -122,14 +131,27 @@ def create_app(settings: Settings | None = None, client=None) -> FastAPI:
         elif not q:
             del hits[key]
 
+    def admin_fail(host: str):
+        hits["admin:" + host].append(time.monotonic())
+
+    def admin_locked(host: str) -> bool:
+        try:
+            throttle("admin:" + host, ADMIN_MAX_FAILS, add=False)
+        except HTTPException:
+            return True
+        return False
+
     def admin(request: Request, x_admin_token: str = Header(default="")):
-        key = "admin:" + (request.client.host if request.client else "?")
-        throttle(key, ADMIN_MAX_FAILS, add=False)
+        host = request.client.host if request.client else "?"
+        if admin_locked(host):
+            raise HTTPException(429, "Too many requests")
         if not secrets.compare_digest(x_admin_token.encode(), settings.admin_token.encode()):
-            hits[key].append(time.monotonic())
+            if not request.scope.get("admin_counted"):
+                admin_fail(host)
             raise HTTPException(401, "Unauthorized")
 
     app.state.throttle, app.state.admin = throttle, admin
+    app.state.admin_fail, app.state.admin_locked = admin_fail, admin_locked
     for r in (intake.router, advisor.router, ingest.router):
         app.include_router(r)
 

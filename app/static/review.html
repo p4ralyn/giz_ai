@@ -122,7 +122,7 @@ function buildPrint(q, dr, r, p) {
         el("tr", null, el("th", { colspan: "3" }, "Total (EUR)"), el("th", { class: "n" }, eur(qt.total))))),
     el("h2", "Assumptions"), list(qt.assumptions),
     ...(r.two_phase ? [el("p", "Two-phase offer: a feasibility phase first, then the full calculation.")] : []),
-    ...((p.extra_scope || []).length ? [el("h2", "Additional scope requested"), list(p.extra_scope)] : []),
+    ...((p.extra_scope || []).length ? [el("h2", "Additional scope requested"), list(p.extra_scope), el("p", "Not priced unless listed above \u2014 engineer to confirm.")] : []),
     el("h2", "Exclusions"), list(qt.exclusions),
     el("div", { class: "draft" }, "Draft \u2014 requires engineer approval"),
     el("div", { class: "sig" }, el("div", "Engineer approval (name, signature)"), el("div", "Date")));

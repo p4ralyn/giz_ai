@@ -21,12 +21,10 @@ def init_db(conn: sqlite3.Connection) -> None:
             status TEXT NOT NULL, result TEXT NOT NULL, llm_mode TEXT NOT NULL, fallback_used INTEGER NOT NULL);
         """
     )
-    if not conn.execute("SELECT 1 FROM historical_quotes LIMIT 1").fetchone():
-        quotes = json.loads(SEED.read_text(encoding="utf-8"))
-        conn.executemany(
-            "INSERT INTO historical_quotes (id, data) VALUES (?, ?)",
-            [(q["id"], json.dumps(q)) for q in quotes],
-        )
+    conn.executemany(  # refresh seed rows on every start so an old local DB gets new fields
+        "INSERT OR REPLACE INTO historical_quotes (id, data) VALUES (?, ?)",
+        [(q["id"], json.dumps(q)) for q in json.loads(SEED.read_text(encoding="utf-8"))],
+    )
     conn.commit()
 
 

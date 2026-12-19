@@ -332,7 +332,7 @@ class InquiryWidget extends HTMLElement {
       const r = await fetch(this.api + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, current: this.payload() }) });
       if (!r.ok) {
         const d = await r.json().catch(() => ({}));
-        throw new Error(r.status === 413 ? T.tooBig : typeof d.detail === "string" ? d.detail : "");
+        throw new Error(r.status === 413 && path.endsWith("parse-drawing") ? T.tooBig : typeof d.detail === "string" ? d.detail : "");
       }
       this.applyParsed(await r.json());
     } catch (e) { this.parseMsg = e.message || T.parseErr; if (this.stat) this.stat.textContent = this.parseMsg; }
@@ -343,7 +343,11 @@ class InquiryWidget extends HTMLElement {
     ta.value = this.pasteText || "";
     ta.oninput = () => (this.pasteText = ta.value);
     const go = el("button", { type: "button", class: "sec", "data-testid": "paste-fill" }, T.pasteBtn);
-    go.onclick = () => { if (ta.value.trim()) this.parse("/api/intake/parse-text", { text: ta.value }); };
+    go.onclick = () => {
+      if (!ta.value.trim()) return;
+      if (!this.s.description.trim()) { this.s.description = ta.value.trim().slice(0, 3000); this.s.prov.description = "nl_text"; }
+      this.parse("/api/intake/parse-text", { text: ta.value });
+    };
     const file = el("input", { type: "file", id: "drw", accept: ".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg", "data-testid": "drawing-file" });
     file.onchange = () => this.upload(file);
     this.stat = el("div", { class: "stat", role: "status", "aria-live": "polite", "data-testid": "parse-status" }, this.parseMsg);
@@ -361,7 +365,7 @@ class InquiryWidget extends HTMLElement {
     const mime = f.type || ({ pdf: "application/pdf", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg" })[f.name.split(".").pop().toLowerCase()];
     const msg = (m) => { this.parseMsg = m; this.stat.textContent = m; input.value = ""; };
     if (!["application/pdf", "image/png", "image/jpeg"].includes(mime)) return msg(T.badType);
-    if (f.size > 5.5 * 1024 * 1024) return msg(T.tooBig);
+    if (f.size > 5_500_000) return msg(T.tooBig);
     const rd = new FileReader();
     rd.onload = () => this.parse("/api/intake/parse-drawing", { filename: f.name.slice(0, 120), mime, data_b64: String(rd.result).split(",")[1] || "" });
     rd.onerror = () => msg(T.parseErr);
@@ -409,7 +413,7 @@ class InquiryWidget extends HTMLElement {
     ta.setAttribute("aria-required", "true");
     if (this.bad.has("description")) { ta.classList.add("bad"); ta.setAttribute("aria-invalid", "true"); }
     const count = el("div", { class: "count" }, `${s.description.length} / 3000`);
-    ta.oninput = () => { s.description = ta.value; count.textContent = `${ta.value.length} / 3000`; };
+    ta.oninput = () => { s.description = ta.value; count.textContent = `${ta.value.length} / 3000`; this.validate(); this.advise(); };
     form.append(el("fieldset", null, el("legend", t.description),
       el("label", { class: "f" }, el("span", { class: "hint" }, t.hint), ta), count));
 
@@ -473,7 +477,7 @@ class InquiryWidget extends HTMLElement {
       if (data.missing_inputs && data.missing_inputs.length)
         b.append(el("h3", t.missing), el("ul", null, ...data.missing_inputs.map((m) => el("li", m))));
     } else if (kind === "invalid") {
-      b.replaceChildren(el("p", t.fix), el("ul", null, ...data.map((f) => el("li", t.f[f] || f))));
+      b.replaceChildren(el("p", t.fix), el("ul", null, ...data.map((f) => el("li", t.f[f] || (this.fields.find((x) => x.code === f) || {}).label || f))));
     } else b.replaceChildren(el("p", kind === "rate" ? t.rate : t.netErr));
   }
 }
