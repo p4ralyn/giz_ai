@@ -1,5 +1,6 @@
 """Deterministic offline drafter. Always passes the validator."""
-from app.catalog import RATES, SURCHARGE, label
+from app import policy
+from app.catalog import label
 from app.models import DraftContext
 
 _FEEDBACK = {
@@ -30,14 +31,12 @@ class MockClient:
             for li in q["line_items"]:
                 if li["service"] != s:
                     continue
-                rate = RATES[li["role"]]
                 items.append({
                     "task": li["task"], "service": s, "role": li["role"],
-                    "hours": li["hours"], "rate": rate,
-                    "amount": round(li["hours"] * rate, 2), "source_quote_ids": [q["id"]],
+                    "hours": li["hours"], "rate": policy.RATES[li["role"]],
+                    "amount": policy.amount(li["role"], li["hours"]), "source_quote_ids": [q["id"]],
                 })
-        sub = round(sum(i["amount"] for i in items), 2)
-        pct = SURCHARGE[inq.urgency]
+        sub, pct, total = policy.totals([i["amount"] for i in items], inq.urgency)
         t = _FEEDBACK[inq.language]
         feedback = t["hi"].format(name=inq.name)
         if ctx.missing:
@@ -55,7 +54,7 @@ class MockClient:
             "customer_feedback": feedback,
             "quote": {
                 "line_items": items, "subtotal": sub, "urgency_surcharge_pct": pct,
-                "total": round(sub * (1 + pct), 2), "currency": "EUR",
+                "total": total, "currency": "EUR",
                 "assumptions": ["Customer inputs are complete and accurate", "One review round included", "Standard tools and methods apply"],
                 "exclusions": ["Physical testing", "Manufacturing drawings", "Third-party certification fees"],
             },

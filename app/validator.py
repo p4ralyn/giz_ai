@@ -3,10 +3,9 @@ import re
 
 from pydantic import ValidationError
 
-from app.catalog import RATES, SURCHARGE, label
+from app.catalog import label
 from app.models import AgentDraft, InquiryIn
-
-TOL = 0.01
+from app.policy import LINE_HOURS, RATES, SURCHARGE, TOL, hours_band
 _PRICE = re.compile(r"€|\bEUR\b|\$|\beuro?s?\b|\bHQ-\d", re.I)
 _EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 _PHONE = re.compile(r"\+?\d[\d\s/-]{7,}\d")
@@ -18,15 +17,6 @@ def _has_phone(text: str) -> bool:
         sum(c.isdigit() for c in m.group()) >= 9 and not _ISO_DATE.fullmatch(m.group().strip())
         for m in _PHONE.finditer(text)
     )
-
-
-def _band(service: str, retrieved: list[dict]) -> tuple[float, float] | None:
-    sums = [
-        sum(li["hours"] for li in q["line_items"] if li["service"] == service)
-        for q in retrieved
-        if any(li["service"] == service for li in q["line_items"])
-    ]
-    return (min(sums), max(sums)) if sums else None
 
 
 def validate(draft: dict, inq: InquiryIn, retrieved: list[dict], missing: list[str]) -> list[str]:
@@ -51,8 +41,8 @@ def validate(draft: dict, inq: InquiryIn, retrieved: list[dict], missing: list[s
         for sid in li.source_quote_ids:
             if sid not in ids:
                 v.append(f"grounding: line {i} cites {sid} not in retrieved set")
-        if not 0.5 <= li.hours <= 80:
-            v.append(f"hours: line {i} hours {li.hours:g} outside 0.5-80")
+        if not LINE_HOURS[0] <= li.hours <= LINE_HOURS[1]:
+            v.append(f"hours: line {i} hours {li.hours:g} outside {LINE_HOURS[0]:g}-{LINE_HOURS[1]:g}")
 
     # rule 3 totals
     sub = sum(li.amount for li in q.line_items)
@@ -76,9 +66,8 @@ def validate(draft: dict, inq: InquiryIn, retrieved: list[dict], missing: list[s
         v.append(f"coverage: line item for unrequested service {s}")
 
     # rule 6 total-hours band
-    bands = [b for s in inq.services if (b := _band(s, retrieved))]
-    if bands:
-        lo, hi = 0.7 * sum(b[0] for b in bands), 1.3 * sum(b[1] for b in bands)
+    if band := hours_band(inq.services, retrieved):
+        lo, hi = band
         hours = sum(li.hours for li in q.line_items)
         if not lo <= hours <= hi:
             v.append(f"hours: total {hours:g} outside plausible band {lo:g}-{hi:g}")

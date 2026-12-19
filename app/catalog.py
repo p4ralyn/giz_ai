@@ -71,8 +71,7 @@ EXTRA_MISSING = {
     "project_description": {"en": "More detailed project description", "de": "Ausführlichere Projektbeschreibung"},
 }
 
-RATES = {"senior_engineer": 120, "engineer": 95, "documentation": 75}
-SURCHARGE = {"standard": 0.0, "express": 0.20, "urgent": 0.40}
+from app.policy import RATES, SURCHARGE  # noqa: E402,F401  (re-export)
 DESCRIPTION_MIN_DETAIL = 30
 
 OUT_OF_SCOPE_KEYWORDS = [
