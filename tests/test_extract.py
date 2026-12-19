@@ -46,7 +46,7 @@ def test_merge_never_overwrites_user_form_or_unowned_values():
                                       "services": ["FATIGUE", "FEA_STATIC"]}, {"design_temp_c": "user_form"}, "nl_text")
     assert state["material_grade"] == "S235" and state["design_temp_c"] == 50.0  # no provenance + value = user-owned
     assert state["design_pressure_bar"] == 11.0 and prov["design_pressure_bar"] == "nl_text"
-    assert state["services"] == ["FEA_STATIC", "FATIGUE"] and prov["services"] == "nl_text"
+    assert state["services"] == ["FEA_STATIC", "FATIGUE"] and "services" not in prov
 
 
 def test_merge_can_replace_earlier_ai_value_and_default_urgency():
@@ -72,7 +72,7 @@ def test_text_falls_back_when_mock_or_error():
 
 def test_drawing_paths():
     assert extract.from_drawing(b"x", "image/png", Mock()) == ({}, [extract.NO_AI_DRAWING])
-    assert extract.from_drawing(b"x", "image/png", Stub(exc=RuntimeError()))[1] == [extract.NO_AI_DRAWING]
+    assert extract.from_drawing(b"x", "image/png", Stub(exc=RuntimeError()))[1] == [extract.AI_DOWN]
     stub = Stub({"material_grade": "S355J2", "inputs": ["load_cases"], "hints": ["Weld a4"]})
     f, h = extract.from_drawing(b"%PDF", "application/pdf", stub)
     assert f["inputs"] == ["load_cases", "drawings_2d"] and h == ["Weld a4"] and stub.calls[0][1:] == (b"%PDF", "application/pdf")
@@ -109,7 +109,7 @@ def test_parse_drawing_route_gemini_stub(api):
     ("application/pdf", b"\x89PNG....", 400),
     ("image/png", b"%PDF", 400),
     ("image/jpeg", b"\xff\xd8\xff\xe0", 200),
-    ("image/png", b"\x89PNG" + b"0" * 7_500_000, 413),
+    ("image/png", b"\x89PNG" + b"0" * 5_600_000, 413),
 ])
 def test_parse_drawing_route_rejects(api, mime, data, code):
     assert api.post("/api/intake/parse-drawing", json={"mime": mime, "data_b64": _b64(data)}).status_code == code
@@ -123,3 +123,74 @@ def test_sample_files_exist():
     from pathlib import Path
     d = Path(__file__).resolve().parent.parent / "data" / "samples"
     assert (d / "drawing_bracket.png").read_bytes().startswith(b"\x89PNG") and (d / "drawing_vessel.pdf").read_bytes().startswith(b"%PDF")
+
+
+@pytest.mark.parametrize("text,key", [
+    ("What is the next step? First step is the model.", "inputs"),
+    ("payload 2000 kg, fixed price please", "standards"),
+    ("ASME B31.3 piping, not urgent", "urgency"),
+    ("fixed price and fixed delivery", "support_description"),
+    ("certified supplier", "deliverable_level"),
+])
+def test_rule_based_negatives(text, key):
+    assert key not in extract.rule_based(text)[0]
+
+
+def test_rule_based_positives():
+    f, _ = extract.rule_based("Send STEP file, part.stp, AD 2000, DIN 743, ASME VIII, TÜV review, fixed at the base")
+    assert f["inputs"] == ["cad_model"] and f["standards"] == ["AD2000", "ASME_VIII", "DIN743"]
+    assert f["deliverable_level"] == "auditable" and f["support_description"].startswith("fixed at")
+    assert "cad_model" in extract.rule_based("3D CAD model attached")[0]["inputs"]
+    assert "motor" not in extract.rule_based("fans and pumps")[1][0]  # plural hint words still match
+
+
+def test_drawing_only_title_block_fields():
+    stub = Stub({"material_grade": "S355J2", "urgency": "urgent", "deliverable_level": "auditable", "standards": ["EC3"],
+                 "services": ["FATIGUE"], "company": "X", "deliverables": ["report"], "design_temp_c": 0, "inputs": ["drawings_2d"]})
+    f, _ = extract.from_drawing(b"%PDF", "application/pdf", stub)
+    assert f == {"material_grade": "S355J2", "design_temp_c": 0, "inputs": ["drawings_2d"]}
+
+
+def test_drawing_live_failure_hint_is_unavailable():
+    assert extract.from_drawing(b"x", "image/png", Stub(exc=RuntimeError()))[1] == [extract.AI_DOWN]
+
+
+def test_bookkeeping_fields_stripped():
+    f, _ = extract.from_text("x", Stub({"assume": ["design_temp_c"], "provenance": {"a": "user_form"}, "extra_scope": ["y"],
+                                        "nonlinear_contact": False, "material_grade": "S235"}))
+    assert f == {"nonlinear_contact": False, "material_grade": "S235"}
+
+
+def test_hints_capped():
+    stub = Stub({"hints": [f"h{i}" + "x" * 300 for i in range(9)]})
+    h = extract.from_text("pump", stub)[1]
+    assert len(h) == 5 and all(len(x) <= 200 for x in h)
+
+
+def test_user_owned_list_keeps_provenance():
+    _, prov = extract.merge({"services": ["FEA_STATIC"]}, {"services": ["FATIGUE"]}, {}, "nl_text")
+    assert "services" not in prov
+    _, prov = extract.merge({"services": ["FEA_STATIC"]}, {"services": ["FATIGUE"]}, {"services": "user_form"}, "nl_text")
+    assert prov["services"] == "user_form"
+
+
+def test_oversize_base64_under_body_cap_is_413(api):
+    big = "A" * 7_500_000  # < 8 MB body cap but decodes to > MAX_DRAWING
+    r = api.post("/api/intake/parse-drawing", json={"mime": "image/png", "data_b64": big})
+    assert r.status_code == 413
+
+
+def test_parse_calls_do_not_consume_submit_budget(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from app.config import Settings
+    from app.main import create_app
+
+    c = TestClient(create_app(Settings(llm_mode="mock", db_path=str(tmp_path / "t.db"), rate_limit_per_min=2, admin_token="x")))
+    for _ in range(5):
+        assert c.post("/api/intake/parse-text", json={"text": "hello"}).status_code == 200
+    body = dict(name="A", email="a@b.co", description="Static check of a bracket.", consent=True, services=["FEA_STATIC"])
+    assert c.post("/api/inquiries", json=body).status_code == 200
+    d = {"mime": "image/png", "data_b64": base64.b64encode(b"\x89PNG").decode()}
+    codes = [c.post("/api/intake/parse-drawing", json=d).status_code for _ in range(7)]
+    assert codes[:6] == [200] * 6 and codes[6] == 429

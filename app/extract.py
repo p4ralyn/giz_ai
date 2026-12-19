@@ -11,6 +11,8 @@ log = logging.getLogger(__name__)
 
 # every IntakeFields key except bookkeeping ones
 EXTRACTABLE = [k for k in IntakeFields.model_fields if k not in ("assume", "provenance", "extra_scope")]
+DRAWING_FIELDS = ["material_grade", "design_pressure_bar", "design_temp_c", "fluid_medium", "corrosion_allowance_mm",
+                  "support_description", "inputs"]
 LIST_FIELDS = {"services", "inputs", "standards", "deliverables"}
 NO_AI_DRAWING = "Drawing reading needs the live AI model — please fill the fields manually."
 AI_DOWN = "AI reading unavailable — used basic keyword extraction instead."
@@ -61,13 +63,14 @@ DRAWING_PROMPT = (
 )
 
 _RISK = [
-    (re.compile(r"\b(motor|pump|fan|rotating|rotor|unbalance)", re.I), "Rotating equipment mentioned — consider a vibration / modal check"),
-    (re.compile(r"\b(outdoor|wind|snow|crane)", re.I), "Outdoor or crane loads mentioned — expect additional load cases"),
+    (re.compile(r"\b(motors?|pumps?|fans?|rotating|rotors?|unbalance)\b", re.I), "Rotating equipment mentioned — consider a vibration / modal check"),
+    (re.compile(r"\b(outdoors?|wind|snow|cranes?)\b", re.I), "Outdoor or crane loads mentioned — expect additional load cases"),
 ]
 _WELD, _CYCLIC = re.compile(r"\bweld", re.I), re.compile(r"\b(cyclic|fatigue|cycles)", re.I)
-_STD = {"EN13445": r"en\s*13445", "AD2000": r"ad\s*2000", "ASME_VIII": r"asme(\s*viii)?", "EC3": r"eurocode\s*3|\bec\s*3\b",
-        "FKM": r"\bfkm\b", "DIN743": r"din\s*743"}
-_IN = {"cad_model": r"\b(step|iges|igs|cad)\b", "drawings_2d": r"\b(drawings?|pdf|dxf)\b", "sketch": r"\bsketch"}
+_STD = {"EN13445": r"\ben\s*13445\b", "AD2000": r"\bad\s*2000\b", "ASME_VIII": r"\basme\s*(?:section\s*)?viii\b", "EC3": r"\beurocode\s*3\b|\bec\s*3\b",
+        "FKM": r"\bfkm\b", "DIN743": r"\bdin\s*743\b"}
+_IN = {"cad_model": r"(?-i:\bSTEP\b)|\bstep\s+(?:file|model)|\.(?:stp|step|igs|iges)\b|\biges\b|\b3d\s*cad\b|\bcad\s+(?:model|file)",
+       "drawings_2d": r"\b(drawings?|pdf|dxf)\b", "sketch": r"\bsketch"}
 _NUM = r"(-?\d+(?:[.,]\d+)?)"
 
 
@@ -97,7 +100,7 @@ def rule_based(text: str) -> tuple[dict, list[str]]:
         out["target_load_cycles"] = m[1].strip()
     if m := re.search(r"(\d+(?:[.,]\d+)?(?:\s*(?:-|–|to)\s*\d+(?:[.,]\d+)?)?)\s*hz\b", text, re.I):
         out["frequency_range_hz"] = m[1].strip() + " Hz"
-    if m := re.search(r"\b((?:fixed|clamped|bolted|simply supported|pinned)[^.,;\n]{0,80})", text, re.I):
+    if m := re.search(r"\b((?:fixed(?!\s+(?:price|fee|cost|delivery|date|deadline))|clamped|bolted|simply supported|pinned)[^.,;\n]{0,80})", text, re.I):
         out["support_description"] = m[1].strip()
     if services := [s for s, v in SERVICES.items() if any(re.search(rf"\b{re.escape(k)}\b", text, re.I) for k in v["keywords"])]:
         out["services"] = services
@@ -105,7 +108,7 @@ def rule_based(text: str) -> tuple[dict, list[str]]:
         out["standards"] = standards
     if inputs := [c for c, p in _IN.items() if re.search(p, text, re.I)]:
         out["inputs"] = inputs
-    if re.search(r"\burgent|\basap\b", text, re.I):
+    if re.search(r"(?<!not )(?<!non-)\burgent|\basap\b", text, re.I):
         out["urgency"] = "urgent"
     elif re.search(r"\bexpress\b", text, re.I):
         out["urgency"] = "express"
@@ -115,7 +118,7 @@ def rule_based(text: str) -> tuple[dict, list[str]]:
         out["thermal_regime"] = "steady"
     if re.search(r"\bfeasibility\b", text, re.I):
         out["deliverable_level"] = "feasibility"
-    elif re.search(r"\baudit|certif", text, re.I):
+    elif re.search(r"\btüv\b|\bauditable\b|third[- ]party review", text, re.I):
         out["deliverable_level"] = "auditable"
     return out, risk_hints(text)
 
@@ -128,16 +131,20 @@ def _valid(k: str, v) -> bool:
         return False
 
 
-def _clean(raw: dict) -> dict:
-    """Keep only extractable keys whose value validates through IntakeDraft; drop invalid list members."""
+def _cap(hints: list[str]) -> list[str]:
+    return [h[:200] for h in dict.fromkeys(hints)][:5]
+
+
+def _clean(raw: dict, allowed=EXTRACTABLE) -> dict:
+    """Keep only allowed keys whose value validates through IntakeDraft; drop invalid list members."""
     out = {}
-    for k in EXTRACTABLE:
+    for k in allowed:
         v = raw.get(k)
         if v in (None, "", []):
             continue
         if k in LIST_FIELDS and isinstance(v, list):
             v = [x for x in v if _valid(k, [x])]
-        if v and _valid(k, v):
+        if v not in ("", []) and _valid(k, v):
             out[k] = v
     return out
 
@@ -159,17 +166,17 @@ def from_text(text: str, client) -> tuple[dict, list[str]]:
     raw, failed = _ask(client, TEXT_PROMPT + text)
     fields, rb_hints = rule_based(text)
     if not isinstance(raw, dict):
-        return _clean(fields), rb_hints + ([AI_DOWN] if failed else [])
-    return _clean(raw), list(dict.fromkeys(_hints(raw) + rb_hints))
+        return _clean(fields), _cap(rb_hints + ([AI_DOWN] if failed else []))
+    return _clean(raw), _cap(_hints(raw) + rb_hints)
 
 
 def from_drawing(data: bytes, mime: str, client) -> tuple[dict, list[str]]:
-    raw, _ = _ask(client, DRAWING_PROMPT, data, mime)
+    raw, failed = _ask(client, DRAWING_PROMPT, data, mime)
     if not isinstance(raw, dict):
-        return {}, [NO_AI_DRAWING]
-    fields = _clean(raw)
+        return {}, [AI_DOWN if failed else NO_AI_DRAWING]
+    fields = _clean(raw, DRAWING_FIELDS)
     fields["inputs"] = list(dict.fromkeys([*fields.get("inputs", []), "drawings_2d"]))
-    return fields, _hints(raw)
+    return fields, _cap(_hints(raw))
 
 
 def _empty(k: str, v) -> bool:
@@ -185,7 +192,7 @@ def merge(current: dict, fields: dict, provenance: dict, source: str) -> tuple[d
             new = [x for x in v if x not in (cur or [])]
             if new:
                 state[k] = [*(cur or []), *new]
-                if prov.get(k) != "user_form":
+                if prov.get(k) != "user_form" and (k in prov or not cur):
                     prov[k] = source
         elif prov.get(k) != "user_form" and (k in prov or _empty(k, cur)):
             state[k], prov[k] = v, source

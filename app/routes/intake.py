@@ -31,7 +31,7 @@ class ParseDrawing(BaseModel):
 
 
 _MAGIC = {"application/pdf": b"%PDF", "image/png": b"\x89PNG", "image/jpeg": b"\xff\xd8\xff"}
-MAX_DRAWING = 7_500_000
+MAX_DRAWING = 5_500_000  # decoded; base64 inflates 4/3 so this fits the 8 MB body cap
 
 
 def _respond(request: Request, current: IntakeDraft, fields: dict, hints: list[str], source: str):
@@ -43,7 +43,7 @@ def _respond(request: Request, current: IntakeDraft, fields: dict, hints: list[s
 @router.post("/api/intake/parse-text")
 def parse_text(body: ParseText, request: Request):
     s = request.app.state
-    s.throttle(request.client.host if request.client else "?", s.settings.rate_limit_per_min)
+    s.throttle("parse:" + (request.client.host if request.client else "?"), 30)
     fields, hints = extract.from_text(body.text, s.client)
     return _respond(request, body.current, fields, hints, "nl_text")
 
@@ -51,9 +51,11 @@ def parse_text(body: ParseText, request: Request):
 @router.post("/api/intake/parse-drawing")
 def parse_drawing(body: ParseDrawing, request: Request):
     s = request.app.state
-    s.throttle(request.client.host if request.client else "?", s.settings.rate_limit_per_min)
+    s.throttle("drawing:" + (request.client.host if request.client else "?"), 6)
     if body.mime not in _MAGIC:
         raise HTTPException(400, "Unsupported file type")
+    if len(body.data_b64) > MAX_DRAWING * 4 // 3 + 4:
+        raise HTTPException(413, "File too large")
     try:
         data = base64.b64decode(body.data_b64, validate=True)
     except ValueError:
