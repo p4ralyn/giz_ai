@@ -324,3 +324,17 @@ def test_sketch_always_rebuilds_but_drawings_only_when_service_needs_cad():
     assert policy.needs_cad_rebuild(draft("FEA_STATIC", inputs=["drawings_2d"]))
     assert not policy.needs_cad_rebuild(draft("STEEL_EC3", inputs=["drawings_2d"]))
     assert not policy.needs_cad_rebuild(draft("FEA_STATIC", inputs=["drawings_2d", "existing_fea"]))
+
+
+def test_validate_infers_services_when_none_ticked(api):
+    from app.rules import infer_services
+    desc = "Fatigue assessment of a welded crane runway beam, 2 million cycles"
+    j = api.post("/api/intake/validate", json={"description": desc}).json()
+    assert not any(f["field"] == "services" for f in j["feedback"])
+    d = IntakeDraft(description=desc)
+    assert j["readiness"] == assess(d.model_copy(update={"services": infer_services(d, quotes())})).readiness
+
+
+def test_validate_out_of_scope_keeps_services_blocker(api):
+    j = api.post("/api/intake/validate", json={"description": "Please build a website for our shop"}).json()
+    assert any(f["field"] == "services" and f["severity"] == "blocker" for f in j["feedback"])

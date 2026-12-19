@@ -1,10 +1,13 @@
 import re
 from dataclasses import dataclass, field
-from typing import Annotated, Literal
+from typing import TYPE_CHECKING, Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints, field_validator
 
 from app.catalog import DELIVERABLES, FIELDS, INPUTS, RATES, SERVICES, STANDARDS
+
+if TYPE_CHECKING:
+    from app.intake import Intake
 
 # Literal types are built from catalog keys so they never drift.
 ServiceCode = Literal[tuple(SERVICES)]
@@ -130,5 +133,5 @@ class InquiryResponse(BaseModel):
 class DraftContext:
     inquiry: InquiryIn
     retrieved: list[dict]
-    intake: "Intake"  # app.intake.Intake; string annotation avoids an import cycle
+    intake: "Intake"  # string: app.intake imports models, so no runtime import
     violations: list[str] = field(default_factory=list)

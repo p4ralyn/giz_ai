@@ -64,3 +64,14 @@ def test_pressure_vessel_without_design_pressure_still_missing_with_tick(make_in
     inq = make_inquiry(services=["PRESSURE_VESSEL"], standards=["EN13445"], design_temp_c=100,
                        inputs=["drawings_2d", "operating_conditions", "material_spec"])
     assert assess(inq).missing == ["design_pressure_bar"]
+
+
+def test_infer_services_keyword_quote_fallback_and_empty():
+    from app.models import IntakeDraft
+    from app.retrieval import retrieve
+    from app.rules import infer_services
+    from tests.test_intake import quotes
+    assert infer_services(IntakeDraft(description="Fatigue check of welds"), quotes()) == ["FATIGUE"]
+    d = IntakeDraft(description="Bracket for a crane hook assembly")
+    assert infer_services(d, []) == []
+    assert infer_services(d, quotes()) == list(retrieve(d, quotes(), k=1)[0]["services"])

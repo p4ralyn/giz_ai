@@ -7,6 +7,7 @@ from pydantic import BaseModel, ValidationError
 from app.catalog import SERVICES
 from app.llm.gemini import _esc
 from app.models import IntakeDraft, IntakeFields
+from app.rules import keyword_services
 
 log = logging.getLogger(__name__)
 
@@ -73,7 +74,7 @@ _STD = {"EN13445": r"\ben\s*13445\b", "AD2000": r"\bad\s*2000\b", "ASME_VIII": r
         "FKM": r"\bfkm\b", "DIN743": r"\bdin\s*743\b"}
 _IN = {"cad_model": r"(?-i:\bSTEP\b)|\bstep\s+(?:file|model)|\.(?:stp|step|igs|iges)\b|\biges\b|\b3d\s*cad\b|\bcad\s+(?:model|file)",
        "drawings_2d": r"\b(drawings?|pdf|dxf)\b", "sketch": r"\bsketch"}
-_NUM = r"(-?\d+(?:[.,]\d+)?)"
+_NUM = r"(?<![\d.,])(-?\d{1,3}(?:,\d{3})+(?![\d.,])|-?\d+(?:[.,]\d+)?)"
 
 
 def risk_hints(text: str) -> list[str]:
@@ -84,7 +85,7 @@ def risk_hints(text: str) -> list[str]:
 
 
 def _f(s: str) -> float:
-    return float(s.replace(",", "."))
+    return float(s.replace(",", "") if re.fullmatch(r"-?\d{1,3}(?:,\d{3})+", s) else s.replace(",", "."))
 
 
 def rule_based(text: str) -> tuple[dict, list[str]]:
@@ -104,7 +105,7 @@ def rule_based(text: str) -> tuple[dict, list[str]]:
         out["frequency_range_hz"] = m[1].strip() + " Hz"
     if m := re.search(r"\b((?:fixed(?!\s+(?:price|fee|cost|delivery|date|deadline))|clamped|bolted|simply supported|pinned)[^.,;\n]{0,80})", text, re.I):
         out["support_description"] = m[1].strip()
-    if services := [s for s, v in SERVICES.items() if any(re.search(rf"\b{re.escape(k)}\b", text, re.I) for k in v["keywords"])]:
+    if services := keyword_services(text):
         out["services"] = services
     if standards := [c for c, p in _STD.items() if re.search(p, text, re.I)]:
         out["standards"] = standards
@@ -164,9 +165,11 @@ def _hints(raw: dict) -> list[str]:
     return [h for h in raw.get("hints") or [] if isinstance(h, str)]
 
 
-def from_text(text: str, client) -> tuple[dict, list[str]]:
+def from_text(text: str, client, has_services: bool = False) -> tuple[dict, list[str]]:
     raw, failed = _ask(client, f"{TEXT_PROMPT}<customer_text>\n{_esc(text)}\n</customer_text>")
     fields, rb_hints = rule_based(text)
+    if has_services:
+        fields.pop("services", None)
     if not isinstance(raw, dict):
         return _clean(fields), _cap(rb_hints + ([AI_DOWN] if failed else []))
     return _clean(raw), _cap(_hints(raw) + rb_hints)
