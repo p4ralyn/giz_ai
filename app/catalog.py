@@ -80,7 +80,7 @@ ENGINEERING_KEYWORDS = [
 
 
 def label(code: str) -> str:
-    for table in (INPUTS, EXTRA_MISSING, SERVICES):
+    for table in (INPUTS, EXTRA_MISSING, SERVICES, DELIVERABLES):
         if code in table:
             v = table[code]
             return v if isinstance(v, str) else v["label"]

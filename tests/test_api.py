@@ -133,6 +133,9 @@ def test_catalog_labels(api):
     j = api.get("/api/catalog").json()
     assert any(s["code"] == "FEA_STATIC" and s["label"] for s in j["services"])
     assert {u["code"] for u in j["urgency"]} == {"standard", "express", "urgent"}
+    assert {"code": "report", "label": "Calculation report"} in j["deliverables"]
+    for k in ("services", "inputs", "deliverables", "urgency"):
+        assert all(i["label"] != i["code"] for i in j[k])
     assert j["standards"][0] == {"code": "EC3", "label": "Eurocode 3"}
 
 
