@@ -31,7 +31,7 @@ THANKS = {
 }
 
 
-class _TooLarge(Exception):
+class _TooLarge(BaseException):  # not Exception: FastAPI turns body-read Exceptions into 400
     pass
 
 
