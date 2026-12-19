@@ -12,7 +12,7 @@ def body(**kw):
     d = dict(
         name="Test Customer", email="test@example.com", company="Example GmbH", country="Germany",
         services=["FEA_STATIC"], standards=[], inputs=["cad_model", "load_cases", "material_spec", "boundary_conditions"],
-        deliverables=["report"], urgency="standard",
+        deliverables=["report"], urgency="standard", load_case_bucket="1_2",
         description="Static strength check of a welded bracket under two load cases.",
         consent=True, website="",
     )
@@ -32,7 +32,7 @@ def test_complete_inquiry_ready_for_review(api):
 
 
 def test_missing_inquiry_lists_labels(api):
-    j = api.post("/api/inquiries", json=body(inputs=["cad_model"])).json()
+    j = api.post("/api/inquiries", json=body(inputs=["cad_model"], load_case_bucket=None)).json()
     assert j["status"] == "needs_info"
     assert "Load cases" in j["missing_inputs"]
 

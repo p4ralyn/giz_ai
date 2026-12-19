@@ -1,5 +1,6 @@
-"""Deterministic guardrail: checks an AI-drafted quote against rules 1-9 (spec 5.5)."""
+"""Deterministic guardrail: checks an AI-drafted quote against rules 1-10 (spec 5.5)."""
 import re
+from collections import Counter
 
 from pydantic import ValidationError
 
@@ -32,7 +33,8 @@ def validate(draft: dict, inq: InquiryIn, retrieved: list[dict], missing: list[s
     q = d.quote
     ids = {r["id"] for r in retrieved}
     adj = policy.adjustments(inq)
-    adj_keys = [(a["task"], a["service"], a["role"], a["hours"]) for a in adj]
+    expected = Counter((a["task"], a["service"], a["role"], a["hours"]) for a in adj)
+    seen = Counter()
     nonpolicy_hours = 0.0
 
     # rules 2, 4, 6 (per line)
@@ -42,8 +44,9 @@ def validate(draft: dict, inq: InquiryIn, retrieved: list[dict], missing: list[s
         if abs(li.amount - li.hours * li.rate) > TOL:
             v.append(f"arithmetic: line {i} amount {li.amount:g} != hours {li.hours:g} x rate {li.rate:g}")
         if "POLICY" in li.source_quote_ids:  # only the exact lines policy.adjustments produces
-            if li.source_quote_ids != ["POLICY"] or (li.task, li.service, li.role, li.hours) not in adj_keys:
-                v.append(f"grounding: line {i} claims POLICY but is not a policy adjustment")
+            if li.source_quote_ids != ["POLICY"]:
+                v.append(f"grounding: line {i} mixes POLICY with other sources")
+            seen[(li.task, li.service, li.role, li.hours)] += 1
             continue
         nonpolicy_hours += li.hours
         if not li.source_quote_ids:
@@ -53,6 +56,9 @@ def validate(draft: dict, inq: InquiryIn, retrieved: list[dict], missing: list[s
                 v.append(f"grounding: line {i} cites {sid} not in retrieved set")
         if not LINE_HOURS[0] <= li.hours <= LINE_HOURS[1]:
             v.append(f"hours: line {i} hours {li.hours:g} outside {LINE_HOURS[0]:g}-{LINE_HOURS[1]:g}")
+
+    if seen != expected:
+        v.append(f"policy: adjustment lines do not match policy (expected {sorted(expected.elements())}, got {sorted(seen.elements())})")
 
     # rule 3 totals
     sub = sum(li.amount for li in q.line_items)
