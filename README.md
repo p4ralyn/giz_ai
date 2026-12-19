@@ -35,7 +35,7 @@ uv run pytest -q -m "not e2e"     # without browser tests
 
 ```html
 <script src="https://HOST/widget.js" defer></script>
-<inquiry-widget api-base="https://HOST" lang="en"></inquiry-widget>
+<inquiry-widget api-base="https://HOST"></inquiry-widget>
 <!-- or -->
 <iframe src="https://HOST/embed" title="Inquiry" width="100%" height="900" style="border:0"></iframe>
 ```
