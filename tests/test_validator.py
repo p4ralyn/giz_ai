@@ -105,7 +105,12 @@ def test_checklist_without_review_flagged(good):
 
 
 def test_price_leak_in_feedback_flagged(good):
-    out = check(good, lambda d: d.update(customer_feedback="Estimated cost is 2000 EUR, see HQ-2025-001."))
+    out = check(good, lambda d: d.update(customer_feedback="Estimated cost is 2000 EUR."))
+    assert any(x.startswith("feedback:") for x in out)
+
+
+def test_quote_id_leak_in_feedback_flagged(good):
+    out = check(good, lambda d: d.update(customer_feedback="Similar to HQ-2025-001."))
     assert any(x.startswith("feedback:") for x in out)
 
 
@@ -118,3 +123,12 @@ def test_feedback_must_list_missing_labels(good):
 def test_pii_in_summary_flagged(good):
     out = check(good, lambda d: d.update(internal_summary="Contact max@example.com or +49 170 1234567"))
     assert any(x.startswith("pii:") for x in out)
+
+
+def test_phone_in_summary_flagged(good):
+    out = check(good, lambda d: d.update(internal_summary="Call +49 30 1234567"))
+    assert any(x.startswith("pii:") for x in out)
+
+
+def test_date_in_summary_not_pii(good):
+    assert check(good, lambda d: d.update(internal_summary="Static check, deadline 2026-01-15, ref 10-20-30-40.")) == []

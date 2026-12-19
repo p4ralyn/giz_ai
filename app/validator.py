@@ -10,6 +10,14 @@ TOL = 0.01
 _PRICE = re.compile(r"€|\bEUR\b|\$|\beuro?s?\b|\bHQ-\d", re.I)
 _EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 _PHONE = re.compile(r"\+?\d[\d\s/-]{7,}\d")
+_ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def _has_phone(text: str) -> bool:
+    return any(
+        sum(c.isdigit() for c in m.group()) >= 9 and not _ISO_DATE.fullmatch(m.group().strip())
+        for m in _PHONE.finditer(text)
+    )
 
 
 def _band(service: str, retrieved: list[dict]) -> tuple[float, float] | None:
@@ -88,6 +96,6 @@ def validate(draft: dict, inq: InquiryIn, retrieved: list[dict], missing: list[s
             v.append(f"feedback: missing item {code} not mentioned")
 
     # rule 9 PII
-    if _EMAIL.search(d.internal_summary) or _PHONE.search(d.internal_summary):
+    if _EMAIL.search(d.internal_summary) or _has_phone(d.internal_summary):
         v.append("pii: internal summary contains email or phone number")
     return v
