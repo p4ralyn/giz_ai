@@ -222,3 +222,11 @@ def test_init_db_refreshes_stale_seed_quotes(tmp_path):
     db.init_db(conn)
     q = next(q for q in db.load_quotes(conn) if q["id"] == "HQ-2025-001")
     assert "stale" not in q and "lessons" in q and len(db.load_quotes(conn)) == 15
+
+
+def test_app_imports_cleanly_in_fresh_process():
+    # guards the catalog <-> policy import cycle that only shows when app.main is imported first
+    import subprocess, sys
+    for mod in ("app.main", "app.policy", "app.agent", "app.catalog"):
+        r = subprocess.run([sys.executable, "-c", f"import {mod}"], capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr

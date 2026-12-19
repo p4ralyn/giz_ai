@@ -1,8 +1,6 @@
 """Single source of pricing policy: numbers, arithmetic and the prompt's rules text."""
 import json
 
-from app.catalog import SERVICES
-
 RATES = {"senior_engineer": 120, "engineer": 95, "documentation": 75}
 SURCHARGE = {"standard": 0.0, "express": 0.20, "urgent": 0.40}
 TOL = 0.01
@@ -57,6 +55,7 @@ def needs_cad_rebuild(inq) -> bool:
     if have & {"cad_model", "existing_fea"}:
         return False
     # sketch always needs a rebuild; 2D drawings only when a requested service needs a 3D model
+    from app.catalog import SERVICES  # local: catalog re-exports policy, avoid an import cycle
     return "sketch" in have or ("drawings_2d" in have and any("cad_model" in SERVICES[s]["required"] for s in inq.services))
 
 
