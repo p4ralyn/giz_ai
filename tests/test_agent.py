@@ -204,3 +204,12 @@ def test_gemini_busy_when_semaphore_taken():
     c._sem.acquire()
     with pytest.raises(RuntimeError, match="busy"):
         c.generate_draft(None)
+
+
+def test_loose_schema_strips_constraints_for_gemini():
+    from app.ingest import HistoricalQuote
+    from app.llm.gemini import loose_schema
+    s = json.dumps(loose_schema(HistoricalQuote.model_json_schema()))
+    for k in ('"pattern"', '"minimum"', '"maximum"', '"maxLength"', '"maxItems"'):
+        assert k not in s
+    assert '"properties"' in s and '"$defs"' in s

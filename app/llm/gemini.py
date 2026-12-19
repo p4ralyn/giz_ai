@@ -92,4 +92,17 @@ class GeminiClient:
             from google.genai import types
             return [types.Part.from_bytes(data=file_bytes, mime_type=mime), prompt]
 
-        return self._generate(contents, {"response_mime_type": "application/json", "response_json_schema": schema})
+        return self._generate(contents, {"response_mime_type": "application/json", "response_json_schema": loose_schema(schema)})
+
+
+_CONSTRAINTS = {"pattern", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum",
+                "minLength", "maxLength", "minItems", "maxItems", "format"}
+
+
+def loose_schema(node):
+    """Drop value constraints Gemini can't serve ("too many states"); pydantic re-validates the output."""
+    if isinstance(node, dict):
+        return {k: loose_schema(v) for k, v in node.items() if k not in _CONSTRAINTS}
+    if isinstance(node, list):
+        return [loose_schema(v) for v in node]
+    return node
