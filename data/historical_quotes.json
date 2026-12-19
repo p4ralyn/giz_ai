@@ -1,0 +1,690 @@
+[
+ {
+  "id": "HQ-2025-001",
+  "client_sector": "machinery OEM",
+  "services": [
+   "FEA_STATIC"
+  ],
+  "standards": [],
+  "title": "FEA strength check of a welded crane bracket",
+  "description": "Static strength verification of a welded steel bracket for a workshop crane under two lifting load cases, with stress hot-spot evaluation and weld check.",
+  "line_items": [
+   {
+    "task": "Model preparation and meshing",
+    "service": "FEA_STATIC",
+    "role": "engineer",
+    "hours": 10,
+    "rate": 95
+   },
+   {
+    "task": "Static load case analysis",
+    "service": "FEA_STATIC",
+    "role": "engineer",
+    "hours": 14,
+    "rate": 95
+   },
+   {
+    "task": "Review of results",
+    "service": "FEA_STATIC",
+    "role": "senior_engineer",
+    "hours": 6,
+    "rate": 120
+   },
+   {
+    "task": "Report",
+    "service": "FEA_STATIC",
+    "role": "documentation",
+    "hours": 6,
+    "rate": 75
+   }
+  ],
+  "urgency": "standard",
+  "total_eur": 3450.0,
+  "duration_weeks": 3,
+  "outcome": "won"
+ },
+ {
+  "id": "HQ-2025-002",
+  "client_sector": "food processing plant",
+  "services": [
+   "FEA_STATIC"
+  ],
+  "standards": [],
+  "title": "FEA of a conveyor drive frame under start-up loads",
+  "description": "Linear static finite element analysis of a stainless conveyor drive frame including motor torque reaction and belt tension.",
+  "line_items": [
+   {
+    "task": "Geometry cleanup and meshing",
+    "service": "FEA_STATIC",
+    "role": "engineer",
+    "hours": 8,
+    "rate": 95
+   },
+   {
+    "task": "Load case analysis",
+    "service": "FEA_STATIC",
+    "role": "engineer",
+    "hours": 12,
+    "rate": 95
+   },
+   {
+    "task": "Engineering review",
+    "service": "FEA_STATIC",
+    "role": "senior_engineer",
+    "hours": 4,
+    "rate": 120
+   },
+   {
+    "task": "Documentation",
+    "service": "FEA_STATIC",
+    "role": "documentation",
+    "hours": 5,
+    "rate": 75
+   }
+  ],
+  "urgency": "standard",
+  "total_eur": 2755.0,
+  "duration_weeks": 2,
+  "outcome": "won"
+ },
+ {
+  "id": "HQ-2025-003",
+  "client_sector": "rail supplier",
+  "services": [
+   "FEA_STATIC"
+  ],
+  "standards": [],
+  "title": "Stress analysis of a cast bogie component",
+  "description": "Static strength FEM of a cast steel bogie bracket with contact supports, evaluating peak stress against material yield with safety factor.",
+  "line_items": [
+   {
+    "task": "Model setup with contact definitions",
+    "service": "FEA_STATIC",
+    "role": "engineer",
+    "hours": 16,
+    "rate": 95
+   },
+   {
+    "task": "Nonlinear contact solve",
+    "service": "FEA_STATIC",
+    "role": "senior_engineer",
+    "hours": 20,
+    "rate": 120
+   },
+   {
+    "task": "Result evaluation",
+    "service": "FEA_STATIC",
+    "role": "engineer",
+    "hours": 12,
+    "rate": 95
+   },
+   {
+    "task": "Report",
+    "service": "FEA_STATIC",
+    "role": "documentation",
+    "hours": 8,
+    "rate": 75
+   }
+  ],
+  "urgency": "express",
+  "total_eur": 6792.0,
+  "duration_weeks": 4,
+  "outcome": "lost"
+ },
+ {
+  "id": "HQ-2025-004",
+  "client_sector": "machinery OEM",
+  "services": [
+   "FATIGUE"
+  ],
+  "standards": [
+   "FKM",
+   "DIN743"
+  ],
+  "title": "Fatigue assessment of a gearbox shaft per FKM",
+  "description": "Fatigue strength verification of a stepped gearbox shaft with notches using the FKM guideline and DIN 743 under a given load spectrum.",
+  "line_items": [
+   {
+    "task": "Load spectrum processing",
+    "service": "FATIGUE",
+    "role": "engineer",
+    "hours": 10,
+    "rate": 95
+   },
+   {
+    "task": "FKM notch and fatigue verification",
+    "service": "FATIGUE",
+    "role": "senior_engineer",
+    "hours": 18,
+    "rate": 120
+   },
+   {
+    "task": "Sensitivity checks",
+    "service": "FATIGUE",
+    "role": "engineer",
+    "hours": 8,
+    "rate": 95
+   },
+   {
+    "task": "Report",
+    "service": "FATIGUE",
+    "role": "documentation",
+    "hours": 8,
+    "rate": 75
+   }
+  ],
+  "urgency": "standard",
+  "total_eur": 4470.0,
+  "duration_weeks": 3,
+  "outcome": "won"
+ },
+ {
+  "id": "HQ-2025-005",
+  "client_sector": "agricultural machinery maker",
+  "services": [
+   "FATIGUE"
+  ],
+  "standards": [
+   "FKM"
+  ],
+  "title": "Lifetime estimate for a welded trailer axle mount",
+  "description": "Fatigue life assessment of a welded axle mount using the FKM nominal stress approach and a measured load collective.",
+  "line_items": [
+   {
+    "task": "Weld classification and stress extraction",
+    "service": "FATIGUE",
+    "role": "engineer",
+    "hours": 14,
+    "rate": 95
+   },
+   {
+    "task": "Damage accumulation per FKM",
+    "service": "FATIGUE",
+    "role": "senior_engineer",
+    "hours": 12,
+    "rate": 120
+   },
+   {
+    "task": "Reporting",
+    "service": "FATIGUE",
+    "role": "documentation",
+    "hours": 6,
+    "rate": 75
+   }
+  ],
+  "urgency": "standard",
+  "total_eur": 3220.0,
+  "duration_weeks": 3,
+  "outcome": "won"
+ },
+ {
+  "id": "HQ-2025-006",
+  "client_sector": "plant engineering firm",
+  "services": [
+   "STEEL_EC3"
+  ],
+  "standards": [
+   "EC3"
+  ],
+  "title": "Eurocode 3 check of a pipe-rack steel frame",
+  "description": "Structural verification of a steel pipe-rack frame to Eurocode 3 including member resistance, stability and connection checks.",
+  "line_items": [
+   {
+    "task": "Structural model setup",
+    "service": "STEEL_EC3",
+    "role": "engineer",
+    "hours": 12,
+    "rate": 95
+   },
+   {
+    "task": "Member and stability checks per EC3",
+    "service": "STEEL_EC3",
+    "role": "senior_engineer",
+    "hours": 16,
+    "rate": 120
+   },
+   {
+    "task": "Connection design checks",
+    "service": "STEEL_EC3",
+    "role": "engineer",
+    "hours": 10,
+    "rate": 95
+   },
+   {
+    "task": "Calculation report",
+    "service": "STEEL_EC3",
+    "role": "documentation",
+    "hours": 8,
+    "rate": 75
+   }
+  ],
+  "urgency": "standard",
+  "total_eur": 4610.0,
+  "duration_weeks": 3,
+  "outcome": "won"
+ },
+ {
+  "id": "HQ-2025-007",
+  "client_sector": "logistics company",
+  "services": [
+   "STEEL_EC3",
+   "FEA_STATIC"
+  ],
+  "standards": [
+   "EC3"
+  ],
+  "title": "Steel mezzanine platform with FEA of a connection node",
+  "description": "Eurocode 3 verification of a warehouse mezzanine platform plus FEA of a critical beam-column node.",
+  "line_items": [
+   {
+    "task": "Load take-down and model",
+    "service": "STEEL_EC3",
+    "role": "engineer",
+    "hours": 8,
+    "rate": 95
+   },
+   {
+    "task": "EC3 member checks",
+    "service": "STEEL_EC3",
+    "role": "engineer",
+    "hours": 12,
+    "rate": 95
+   },
+   {
+    "task": "Node FEA",
+    "service": "FEA_STATIC",
+    "role": "engineer",
+    "hours": 10,
+    "rate": 95
+   },
+   {
+    "task": "Review",
+    "service": "STEEL_EC3",
+    "role": "senior_engineer",
+    "hours": 6,
+    "rate": 120
+   },
+   {
+    "task": "Report",
+    "service": "STEEL_EC3",
+    "role": "documentation",
+    "hours": 6,
+    "rate": 75
+   }
+  ],
+  "urgency": "express",
+  "total_eur": 4824.0,
+  "duration_weeks": 3,
+  "outcome": "lost"
+ },
+ {
+  "id": "HQ-2025-008",
+  "client_sector": "chemical plant operator",
+  "services": [
+   "PRESSURE_VESSEL"
+  ],
+  "standards": [
+   "EN13445"
+  ],
+  "title": "EN 13445 wall-thickness verification for a 2 m3 air receiver",
+  "description": "Wall thickness and nozzle reinforcement verification of a 2 m3 compressed-air receiver per EN 13445-3 design by formula.",
+  "line_items": [
+   {
+    "task": "Shell and head thickness calculation",
+    "service": "PRESSURE_VESSEL",
+    "role": "engineer",
+    "hours": 10,
+    "rate": 95
+   },
+   {
+    "task": "Nozzle reinforcement checks",
+    "service": "PRESSURE_VESSEL",
+    "role": "engineer",
+    "hours": 10,
+    "rate": 95
+   },
+   {
+    "task": "Engineering review",
+    "service": "PRESSURE_VESSEL",
+    "role": "senior_engineer",
+    "hours": 5,
+    "rate": 120
+   },
+   {
+    "task": "Calculation documentation",
+    "service": "PRESSURE_VESSEL",
+    "role": "documentation",
+    "hours": 8,
+    "rate": 75
+   }
+  ],
+  "urgency": "standard",
+  "total_eur": 3100.0,
+  "duration_weeks": 3,
+  "outcome": "won"
+ },
+ {
+  "id": "HQ-2025-009",
+  "client_sector": "food processing plant",
+  "services": [
+   "PRESSURE_VESSEL"
+  ],
+  "standards": [
+   "AD2000"
+  ],
+  "title": "AD 2000 calculation of a steam jacketed kettle",
+  "description": "Pressure vessel calculation per AD 2000 Merkblatt B for a steam jacketed cooking kettle including jacket and flat end.",
+  "line_items": [
+   {
+    "task": "Component calculations",
+    "service": "PRESSURE_VESSEL",
+    "role": "engineer",
+    "hours": 14,
+    "rate": 95
+   },
+   {
+    "task": "Review and release",
+    "service": "PRESSURE_VESSEL",
+    "role": "senior_engineer",
+    "hours": 6,
+    "rate": 120
+   },
+   {
+    "task": "Documentation",
+    "service": "PRESSURE_VESSEL",
+    "role": "documentation",
+    "hours": 8,
+    "rate": 75
+   }
+  ],
+  "urgency": "standard",
+  "total_eur": 2650.0,
+  "duration_weeks": 2,
+  "outcome": "won"
+ },
+ {
+  "id": "HQ-2025-010",
+  "client_sector": "machinery OEM",
+  "services": [
+   "PRESSURE_VESSEL"
+  ],
+  "standards": [
+   "ASME_VIII"
+  ],
+  "title": "ASME VIII Div. 1 check of a heat exchanger shell",
+  "description": "ASME VIII Division 1 shell and tubesheet verification for an export heat exchanger with a tight customer deadline.",
+  "line_items": [
+   {
+    "task": "ASME UG-27 shell calculation",
+    "service": "PRESSURE_VESSEL",
+    "role": "engineer",
+    "hours": 12,
+    "rate": 95
+   },
+   {
+    "task": "Tubesheet and flange checks",
+    "service": "PRESSURE_VESSEL",
+    "role": "senior_engineer",
+    "hours": 14,
+    "rate": 120
+   },
+   {
+    "task": "Documentation",
+    "service": "PRESSURE_VESSEL",
+    "role": "documentation",
+    "hours": 8,
+    "rate": 75
+   }
+  ],
+  "urgency": "urgent",
+  "total_eur": 4788.0,
+  "duration_weeks": 2,
+  "outcome": "won"
+ },
+ {
+  "id": "HQ-2025-011",
+  "client_sector": "automotive supplier",
+  "services": [
+   "MODAL"
+  ],
+  "standards": [],
+  "title": "Modal analysis of a sensor housing bracket",
+  "description": "Eigenfrequency analysis of an engine-mounted sensor bracket to avoid resonance in the operating frequency range.",
+  "line_items": [
+   {
+    "task": "Modal model setup",
+    "service": "MODAL",
+    "role": "engineer",
+    "hours": 8,
+    "rate": 95
+   },
+   {
+    "task": "Eigenfrequency solve and mode review",
+    "service": "MODAL",
+    "role": "engineer",
+    "hours": 10,
+    "rate": 95
+   },
+   {
+    "task": "Review",
+    "service": "MODAL",
+    "role": "senior_engineer",
+    "hours": 3,
+    "rate": 120
+   },
+   {
+    "task": "Report",
+    "service": "MODAL",
+    "role": "documentation",
+    "hours": 4,
+    "rate": 75
+   }
+  ],
+  "urgency": "standard",
+  "total_eur": 2370.0,
+  "duration_weeks": 2,
+  "outcome": "won"
+ },
+ {
+  "id": "HQ-2025-012",
+  "client_sector": "machinery OEM",
+  "services": [
+   "MODAL"
+  ],
+  "standards": [],
+  "title": "Vibration study of a motor-driven fan support",
+  "description": "Resonance assessment of a steel fan support structure with measured excitation frequencies, including mitigation suggestions.",
+  "line_items": [
+   {
+    "task": "Modal model with boundary tuning",
+    "service": "MODAL",
+    "role": "engineer",
+    "hours": 12,
+    "rate": 95
+   },
+   {
+    "task": "Harmonic response check",
+    "service": "MODAL",
+    "role": "senior_engineer",
+    "hours": 10,
+    "rate": 120
+   },
+   {
+    "task": "Report",
+    "service": "MODAL",
+    "role": "documentation",
+    "hours": 6,
+    "rate": 75
+   }
+  ],
+  "urgency": "express",
+  "total_eur": 3348.0,
+  "duration_weeks": 2,
+  "outcome": "lost"
+ },
+ {
+  "id": "HQ-2025-013",
+  "client_sector": "electronics manufacturer",
+  "services": [
+   "THERMAL",
+   "MODAL"
+  ],
+  "standards": [],
+  "title": "Thermal and vibration analysis of a sealed electronics housing",
+  "description": "Steady-state thermal simulation of a passively cooled aluminium housing with 60 W dissipation, plus modal check for transport vibration.",
+  "line_items": [
+   {
+    "task": "Thermal model",
+    "service": "THERMAL",
+    "role": "engineer",
+    "hours": 10,
+    "rate": 95
+   },
+   {
+    "task": "Steady-state solve",
+    "service": "THERMAL",
+    "role": "engineer",
+    "hours": 10,
+    "rate": 95
+   },
+   {
+    "task": "Modal analysis",
+    "service": "MODAL",
+    "role": "engineer",
+    "hours": 8,
+    "rate": 95
+   },
+   {
+    "task": "Review",
+    "service": "THERMAL",
+    "role": "senior_engineer",
+    "hours": 4,
+    "rate": 120
+   },
+   {
+    "task": "Report",
+    "service": "THERMAL",
+    "role": "documentation",
+    "hours": 5,
+    "rate": 75
+   }
+  ],
+  "urgency": "urgent",
+  "total_eur": 4921.0,
+  "duration_weeks": 2,
+  "outcome": "won"
+ },
+ {
+  "id": "HQ-2025-014",
+  "client_sector": "plastics processing company",
+  "services": [
+   "THERMAL"
+  ],
+  "standards": [],
+  "title": "Cooling channel temperature study for an injection mould",
+  "description": "Transient thermal analysis of mould cooling channels to estimate temperature uniformity and cycle time.",
+  "line_items": [
+   {
+    "task": "Mould thermal model",
+    "service": "THERMAL",
+    "role": "engineer",
+    "hours": 14,
+    "rate": 95
+   },
+   {
+    "task": "Transient simulation",
+    "service": "THERMAL",
+    "role": "engineer",
+    "hours": 16,
+    "rate": 95
+   },
+   {
+    "task": "Engineering review",
+    "service": "THERMAL",
+    "role": "senior_engineer",
+    "hours": 5,
+    "rate": 120
+   },
+   {
+    "task": "Report",
+    "service": "THERMAL",
+    "role": "documentation",
+    "hours": 6,
+    "rate": 75
+   }
+  ],
+  "urgency": "standard",
+  "total_eur": 3900.0,
+  "duration_weeks": 3,
+  "outcome": "lost"
+ },
+ {
+  "id": "HQ-2025-015",
+  "client_sector": "rail supplier",
+  "services": [
+   "FEA_STATIC",
+   "FATIGUE",
+   "MODAL"
+  ],
+  "standards": [
+   "FKM"
+  ],
+  "title": "Strength, fatigue and modal assessment of a rail equipment mount",
+  "description": "Combined static strength, FKM fatigue and eigenfrequency verification of a roof-mounted equipment frame for a rail vehicle.",
+  "line_items": [
+   {
+    "task": "Model preparation",
+    "service": "FEA_STATIC",
+    "role": "engineer",
+    "hours": 12,
+    "rate": 95
+   },
+   {
+    "task": "Static load cases",
+    "service": "FEA_STATIC",
+    "role": "engineer",
+    "hours": 14,
+    "rate": 95
+   },
+   {
+    "task": "Fatigue assessment per FKM",
+    "service": "FATIGUE",
+    "role": "senior_engineer",
+    "hours": 20,
+    "rate": 120
+   },
+   {
+    "task": "Load spectrum handling",
+    "service": "FATIGUE",
+    "role": "engineer",
+    "hours": 10,
+    "rate": 95
+   },
+   {
+    "task": "Modal analysis",
+    "service": "MODAL",
+    "role": "engineer",
+    "hours": 12,
+    "rate": 95
+   },
+   {
+    "task": "Review",
+    "service": "FEA_STATIC",
+    "role": "senior_engineer",
+    "hours": 6,
+    "rate": 120
+   },
+   {
+    "task": "Combined report",
+    "service": "MODAL",
+    "role": "documentation",
+    "hours": 12,
+    "rate": 75
+   }
+  ],
+  "urgency": "express",
+  "total_eur": 10296.0,
+  "duration_weeks": 6,
+  "outcome": "won"
+ }
+]
