@@ -151,3 +151,12 @@ def test_pipeline_crash_returns_503(api, monkeypatch):
     r = api.post("/api/inquiries", json=body())
     assert r.status_code == 503
     assert r.json() == {"detail": "Service temporarily unavailable, please try again"}
+
+
+def test_whitespace_name_rejected(api):
+    assert api.post("/api/inquiries", json=body(name="   ")).status_code == 422
+
+
+def test_out_of_scope_detail_has_customer_message(api):
+    iid = api.post("/api/inquiries", json=body(services=[], inputs=[], description="Please build a marketing website for our shop.")).json()["inquiry_id"]
+    assert api.get(f"/api/inquiries/{iid}", headers=H).json()["result"]["customer_message"]

@@ -89,11 +89,13 @@ def validate(draft: dict, inq: InquiryIn, retrieved: list[dict], missing: list[s
 
     # rule 8 customer feedback
     fb = d.customer_feedback
+    if not fb.strip():
+        v.append("feedback: empty")
     if m := _PRICE.search(fb):
         v.append(f"feedback: contains price or quote id '{m.group()}'")
     for code in missing:
         if label(code, inq.language).lower() not in fb.lower():
-            v.append(f"feedback: missing item {code} not mentioned")
+            v.append(f"feedback: missing input not mentioned: '{label(code, inq.language)}' ({code})")
 
     # rule 9 PII
     if _EMAIL.search(d.internal_summary) or _has_phone(d.internal_summary):

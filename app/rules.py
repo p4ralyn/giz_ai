@@ -15,10 +15,13 @@ def _has(text: str, keywords: list[str]) -> bool:
     )
 
 
+_KEYWORDS = list(dict.fromkeys(ENGINEERING_KEYWORDS + [k for s in SERVICES.values() for k in s["keywords"]]))
+
+
 def is_in_scope(inq: InquiryIn) -> bool:
     if inq.services:
         return True
-    return _has(inq.description, ENGINEERING_KEYWORDS) and not _has(inq.description, OUT_OF_SCOPE_KEYWORDS)
+    return _has(inq.description, _KEYWORDS) and not _has(inq.description, OUT_OF_SCOPE_KEYWORDS)
 
 
 def missing_inputs(inq: InquiryIn) -> list[str]:

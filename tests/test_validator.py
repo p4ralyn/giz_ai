@@ -132,3 +132,12 @@ def test_phone_in_summary_flagged(good):
 
 def test_date_in_summary_not_pii(good):
     assert check(good, lambda d: d.update(internal_summary="Static check, deadline 2026-01-15, ref 10-20-30-40.")) == []
+
+
+def test_empty_feedback_flagged(good):
+    assert "feedback: empty" in check(good, lambda d: d.update(customer_feedback="  "))
+
+
+def test_missing_violation_names_label(good):
+    out = check(good, missing=["load_spectrum"])
+    assert any(f"'{label('load_spectrum', 'en')}' (load_spectrum)" in x for x in out)

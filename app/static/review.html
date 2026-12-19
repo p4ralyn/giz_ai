@@ -77,7 +77,7 @@ async function loadList() {
       const tr = el("tr", { "data-testid": "row-" + q.id },
         el("td", { class: "n" }, el("button", { type: "button" }, "Open #" + q.id)), td(q.created_at),
         el("td", null, el("span", { class: "badge " + q.status }, q.status)),
-        td((q.payload.services || []).join(", ")), td(q.llm_mode), td(q.fallback_used ? "yes" : "no"));
+        td(((q.result && q.result.services) || q.payload.services || []).join(", ")), td(q.llm_mode), td(q.fallback_used ? "yes" : "no"));
       tr.onclick = () => {
         body.querySelectorAll("tr").forEach((r) => r.classList.remove("sel"));
         tr.classList.add("sel");
@@ -110,7 +110,7 @@ async function showDetail(id) {
           td(li.task), td(li.service), td(li.role), td(li.hours, "n"), td(li.rate, "n"), td(eur(li.amount), "n")))));
       t.tBodies[0].append(
         el("tr", null, el("td", { colspan: "5" }, "Subtotal"), td(eur(qt.subtotal), "n")),
-        el("tr", null, el("td", { colspan: "5" }, `Urgency surcharge ${qt.urgency_surcharge_pct}%`), td(eur(qt.total - qt.subtotal), "n")),
+        el("tr", null, el("td", { colspan: "5" }, `Urgency surcharge ${Math.round(qt.urgency_surcharge_pct * 100)}%`), td(eur(qt.total - qt.subtotal), "n")),
         el("tr", null, el("th", { colspan: "5" }, "Total (EUR)"), el("th", { class: "n" }, eur(qt.total))));
       out.push(t);
       out.push(el("h2", "Assumptions"), list(qt.assumptions), el("h2", "Exclusions"), list(qt.exclusions));
@@ -119,7 +119,7 @@ async function showDetail(id) {
     const v = r.violations || [];
     out.push(el("h2", "Validator"), v.length ? el("div", { class: "bad" }, el("strong", "Validator: violations"), list(v)) : el("div", { class: "ok" }, "Validator: passed"));
     out.push(el("h2", "Fallback"), el("p", r.fallback_used ? `Fallback used: ${r.fallback_reason || "unknown reason"}` : "No fallback. LLM mode: " + q.llm_mode));
-    out.push(el("h2", "Customer message sent"), el("pre", dr ? dr.customer_feedback : "(none)"));
+    out.push(el("h2", "Customer message sent"), el("pre", r.customer_message || (dr ? dr.customer_feedback : "(none)")));
     d.replaceChildren(...out);
     d.scrollIntoView();
   } catch (e) { d.replaceChildren(el("p", { class: "derr" }, e.message)); }

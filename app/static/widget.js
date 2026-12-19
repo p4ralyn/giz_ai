@@ -202,7 +202,7 @@ class InquiryWidget extends HTMLElement {
     b.hidden = false;
     b.className = "result" + (kind === "ok" ? "" : " err");
     if (kind === "ok") {
-      b.replaceChildren(el("p", data.customer_message));
+      b.replaceChildren(el("p", { style: "white-space: pre-line" }, data.customer_message));
       if (data.missing_inputs && data.missing_inputs.length)
         b.append(el("h3", t.missing), el("ul", null, ...data.missing_inputs.map((m) => el("li", m))));
     } else if (kind === "invalid") {

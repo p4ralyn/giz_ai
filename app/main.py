@@ -132,7 +132,7 @@ def create_app(settings: Settings | None = None, client=None) -> FastAPI:
         try:
             result = run_pipeline(inq, quotes, client)
             with db_lock:
-                iid = save_inquiry(conn, inq.model_dump(), result.status, asdict(result), result.llm_mode, result.fallback_used)
+                iid = save_inquiry(conn, inq.model_dump(), result.status, {**asdict(result), "customer_message": customer_message(result, inq.language)}, result.llm_mode, result.fallback_used)
             msg = customer_message(result, inq.language)
         except Exception:
             log.exception("inquiry pipeline failed")
