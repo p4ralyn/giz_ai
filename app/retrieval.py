@@ -1,3 +1,5 @@
+import re
+
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
@@ -10,9 +12,15 @@ def _doc(title: str, description: str, services: list, standards: list) -> str:
 
 def retrieve(inq: InquiryIn, quotes: list[dict], k: int = 3) -> list[dict]:
     docs = [_doc(q["title"], q["description"], q["services"], q["standards"]) for q in quotes]
-    query = _doc("", inq.description, inq.services, inq.standards)
+    query = _doc("", " ".join([inq.description, inq.material_grade, inq.load_summary, inq.support_description]),
+                 inq.services, inq.standards)
     m = TfidfVectorizer().fit_transform(docs + [query])
     sims = cosine_similarity(m[-1], m[:-1])[0]
+    grade = set(re.findall(r"[a-z0-9]+", inq.material_grade.lower()))
+    for i, q in enumerate(quotes):  # boost: material-grade token overlap, shared standards
+        if grade & set(re.findall(r"[a-z0-9]+", " ".join([docs[i], *q.get("lessons", [])]).lower())):
+            sims[i] += 0.15
+        sims[i] += min(0.2, 0.1 * len(set(inq.standards) & set(q["standards"])))
     # best first; ties broken by quote id for determinism
     ranked = sorted(range(len(quotes)), key=lambda i: (-sims[i], quotes[i]["id"]))
     picked: list[int] = []
