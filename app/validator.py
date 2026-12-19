@@ -6,8 +6,7 @@ from pydantic import ValidationError
 
 from app import policy
 from app.catalog import label
-from app.intake import assess
-from app.models import AgentDraft, InquiryIn
+from app.models import AgentDraft, DraftContext
 from app.policy import LINE_HOURS, RATES, SURCHARGE, TOL, hours_band
 _PRICE = re.compile(r"€|\bEUR\b|\$|\beuro?s?\b|\bHQ-\d", re.I)
 _EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
@@ -22,7 +21,8 @@ def _has_phone(text: str) -> bool:
     )
 
 
-def validate(draft: dict, inq: InquiryIn, retrieved: list[dict], missing: list[str]) -> list[str]:
+def validate(draft: dict, ctx: DraftContext) -> list[str]:
+    inq, retrieved = ctx.inquiry, ctx.retrieved
     try:
         d = AgentDraft.model_validate(draft)
     except ValidationError as e:
@@ -89,7 +89,7 @@ def validate(draft: dict, inq: InquiryIn, retrieved: list[dict], missing: list[s
             v.append(f"hours: total {hours:g} outside plausible band {lo:g}-{hi:g}")
 
     # rule 10 intake assumptions recorded
-    for a in assess(inq).assumptions:
+    for a in ctx.intake.assumptions:
         if a not in q.assumptions:
             v.append(f"assumptions: intake assumption missing from quote: '{a}'")
 
@@ -103,7 +103,7 @@ def validate(draft: dict, inq: InquiryIn, retrieved: list[dict], missing: list[s
         v.append("feedback: empty")
     if m := _PRICE.search(fb):
         v.append(f"feedback: contains price or quote id '{m.group()}'")
-    for code in missing:
+    for code in ctx.intake.missing:
         if label(code).lower() not in fb.lower():
             v.append(f"feedback: missing input not mentioned: '{label(code)}' ({code})")
 

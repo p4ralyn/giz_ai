@@ -59,8 +59,8 @@ def needs_cad_rebuild(inq) -> bool:
     return "sketch" in have or ("drawings_2d" in have and any("cad_model" in SERVICES[s]["required"] for s in inq.services))
 
 
-def adjustments(inq, intake=None) -> list[dict]:
-    """Fixed, explicit effort lines the code (not the model) adds. intake reserved for future rules."""
+def adjustments(inq) -> list[dict]:
+    """Fixed, explicit effort lines the code (not the model) adds."""
     if not inq.services:
         return []
 

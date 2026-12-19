@@ -1,33 +1,34 @@
 import pytest
 
-from app.rules import is_in_scope, missing_inputs
+from app.intake import assess
+from app.rules import is_in_scope
 
 
 def test_complete_fea_has_no_missing(make_inquiry):
-    assert missing_inputs(make_inquiry()) == []
+    assert assess(make_inquiry()).missing == []
 
 
 def test_fea_missing_load_cases(make_inquiry):
     inq = make_inquiry(inputs=["cad_model", "material_spec", "boundary_conditions"], load_case_bucket=None)
-    assert missing_inputs(inq) == ["load_case_bucket"]
+    assert assess(inq).missing == ["load_case_bucket"]
 
 
 def test_pressure_vessel_needs_standard(make_inquiry):
     inputs = ["drawings_2d", "operating_conditions", "material_spec"]
     depth = dict(design_pressure_bar=10, design_temp_c=100)
     inq = make_inquiry(services=["PRESSURE_VESSEL"], inputs=inputs, **depth)
-    assert missing_inputs(inq) == ["pressure_standard"]
+    assert assess(inq).missing == ["pressure_standard"]
     inq = make_inquiry(services=["PRESSURE_VESSEL"], standards=["EN13445"], inputs=inputs, **depth)
-    assert missing_inputs(inq) == []
+    assert assess(inq).missing == []
 
 
 def test_multi_service_partial_missing(make_inquiry):
     inq = make_inquiry(services=["FATIGUE", "MODAL"], inputs=["cad_model"], load_case_bucket=None)
-    assert missing_inputs(inq) == ["material_grade", "load_case_bucket", "frequency_range_hz", "target_load_cycles", "support_description"]
+    assert assess(inq).missing == ["material_grade", "load_case_bucket", "frequency_range_hz", "target_load_cycles", "support_description"]
 
 
 def test_short_description_flagged(make_inquiry):
-    assert missing_inputs(make_inquiry(description="Please check my bracket")) == ["project_description"]
+    assert assess(make_inquiry(description="Please check my bracket")).missing == ["project_description"]
 
 
 def test_website_request_out_of_scope(make_inquiry):
@@ -62,4 +63,4 @@ def test_free_text_keywords_in_scope(make_inquiry, text):
 def test_pressure_vessel_without_design_pressure_still_missing_with_tick(make_inquiry):
     inq = make_inquiry(services=["PRESSURE_VESSEL"], standards=["EN13445"], design_temp_c=100,
                        inputs=["drawings_2d", "operating_conditions", "material_spec"])
-    assert missing_inputs(inq) == ["design_pressure_bar"]
+    assert assess(inq).missing == ["design_pressure_bar"]

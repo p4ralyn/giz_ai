@@ -1,8 +1,11 @@
 import copy
+from dataclasses import replace
 
 import pytest
 
 from app.catalog import label
+from app.intake import assess
+from app.models import DraftContext
 from app.validator import validate
 
 R = [
@@ -48,7 +51,8 @@ def check(good, mutate=None, retrieved=R, missing=(), inq=None):
     d = copy.deepcopy(d)
     if mutate:
         mutate(d)
-    return validate(d, inq or i, retrieved, list(missing))
+    inq = inq or i
+    return validate(d, DraftContext(inq, retrieved, replace(assess(inq), missing=list(missing))))
 
 
 def test_good_draft_passes(good):

@@ -108,7 +108,7 @@ def test_two_d_only_warns_cad_rebuild_and_adds_hours():
     i = assess(inq)
     assert i.missing == [] and i.readiness == "BUDGETARY_READY"
     assert any(f["severity"] == "warning" and f["field"] == "cad_model" for f in i.feedback)
-    adj = policy.adjustments(inq, i)
+    adj = policy.adjustments(inq)
     assert [(a["role"], a["hours"], a["source_quote_ids"]) for a in adj] == [("engineer", 6, ["POLICY"])]
 
 
@@ -133,7 +133,7 @@ def test_readiness_transitions():
 def test_adjustment_hours_table():
     def lines(**kw):
         inq = draft("FEA_STATIC", **kw)
-        return {a["task"]: (a["role"], a["hours"]) for a in policy.adjustments(inq, assess(inq))}
+        return {a["task"]: (a["role"], a["hours"]) for a in policy.adjustments(inq)}
     assert list(lines(load_case_bucket="3_5").values()) == [("engineer", 8)]
     assert list(lines(load_case_bucket="6_plus").values()) == [("engineer", 20)]
     assert list(lines(nonlinear_contact=True).values()) == [("senior_engineer", 10)]
@@ -146,7 +146,7 @@ def _with_policy(good, **kw):
     inq, d = good
     inq = inq.model_copy(update=kw)
     d = copy.deepcopy(d)
-    d["quote"]["line_items"] += policy.adjustments(inq, assess(inq))
+    d["quote"]["line_items"] += policy.adjustments(inq)
     return inq, d
 
 
@@ -316,7 +316,7 @@ def test_pressure_vessel_values_satisfy_operating_conditions_and_drawings_need_n
     i = assess(inq)
     assert "operating_conditions" not in i.missing and i.missing == []
     assert not policy.needs_cad_rebuild(inq) and i.readiness == "FIXED_QUOTE_READY"
-    assert not any(f["field"] == "cad_model" for f in i.feedback) and policy.adjustments(inq, i) == []
+    assert not any(f["field"] == "cad_model" for f in i.feedback) and policy.adjustments(inq) == []
 
 
 def test_sketch_always_rebuilds_but_drawings_only_when_service_needs_cad():
