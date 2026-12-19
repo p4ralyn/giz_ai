@@ -125,7 +125,7 @@ def create_app(settings: Settings | None = None, client=None) -> FastAPI:
             hits[key].append(time.monotonic())
             raise HTTPException(401, "Unauthorized")
 
-    app.state.throttle = throttle
+    app.state.throttle, app.state.admin = throttle, admin
     for r in (intake.router, advisor.router, ingest.router):
         app.include_router(r)
 
