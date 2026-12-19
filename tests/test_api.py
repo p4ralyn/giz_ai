@@ -1,0 +1,133 @@
+from fastapi.testclient import TestClient
+
+from app.config import Settings, load_settings
+from app.main import create_app
+
+H = {"X-Admin-Token": "demo-admin"}
+
+
+def body(**kw):
+    d = dict(
+        name="Test Customer", email="test@example.com", company="Example GmbH", country="Germany",
+        services=["FEA_STATIC"], standards=[], inputs=["cad_model", "load_cases", "material_spec", "boundary_conditions"],
+        deliverables=["report"], urgency="standard",
+        description="Static strength check of a welded bracket under two load cases.",
+        consent=True, language="en", website="",
+    )
+    d.update(kw)
+    return d
+
+
+def test_health_reports_mock(api):
+    assert api.get("/api/health").json() == {"status": "ok", "llm_mode": "mock"}
+
+
+def test_complete_inquiry_ready_for_review(api):
+    r = api.post("/api/inquiries", json=body())
+    assert r.status_code == 200
+    j = r.json()
+    assert j["status"] == "ready_for_review" and j["inquiry_id"] >= 1 and j["missing_inputs"] == []
+
+
+def test_missing_inquiry_lists_labels(api):
+    j = api.post("/api/inquiries", json=body(inputs=["cad_model"], language="de")).json()
+    assert j["status"] == "needs_info"
+    assert "Lastfälle" in j["missing_inputs"]
+
+
+def test_out_of_scope_inquiry_declined(api):
+    j = api.post("/api/inquiries", json=body(services=[], inputs=[], description="Please build a marketing website for our shop.")).json()
+    assert j["status"] == "out_of_scope"
+
+
+def test_customer_response_has_no_price(api):
+    r = api.post("/api/inquiries", json=body())
+    assert "EUR" not in r.text and "HQ-" not in r.text and "€" not in r.text
+    assert "quote" not in r.json()
+
+
+def test_bad_email_422(api):
+    assert api.post("/api/inquiries", json=body(email="nope")).status_code == 422
+
+
+def test_no_consent_422(api):
+    assert api.post("/api/inquiries", json=body(consent=False)).status_code == 422
+
+
+def test_oversize_description_422(api):
+    assert api.post("/api/inquiries", json=body(description="x" * 3001)).status_code == 422
+
+
+def test_honeypot_not_stored(api):
+    j = api.post("/api/inquiries", json=body(website="http://spam.example")).json()
+    assert j["inquiry_id"] == 0 and j["status"] == "ready_for_review"
+    assert api.get("/api/inquiries", headers=H).json() == []
+
+
+def test_rate_limit_429(tmp_path):
+    c = TestClient(create_app(Settings(llm_mode="mock", db_path=str(tmp_path / "r.db"), rate_limit_per_min=2)))
+    codes = [c.post("/api/inquiries", json=body()).status_code for _ in range(3)]
+    assert codes == [200, 200, 429]
+    assert c.post("/api/inquiries", json=body()).json() == {"detail": "Too many requests"}
+
+
+def test_admin_requires_token(api):
+    for url in ("/api/inquiries", "/api/inquiries/1", "/api/historical-quotes"):
+        r = api.get(url)
+        assert r.status_code == 401 and r.json() == {"detail": "Unauthorized"}
+        assert api.get(url, headers={"X-Admin-Token": "wrong"}).status_code == 401
+
+
+def test_admin_detail_has_validated_quote(api):
+    iid = api.post("/api/inquiries", json=body()).json()["inquiry_id"]
+    j = api.get(f"/api/inquiries/{iid}", headers=H).json()
+    assert j["status"] == "ready_for_review" and j["result"]["violations"] == []
+    assert j["result"]["draft"]["quote"]["total"] > 0
+    assert api.get("/api/inquiries/999", headers=H).status_code == 404
+
+
+def test_historical_quotes_endpoint_15(api):
+    assert len(api.get("/api/historical-quotes", headers=H).json()) == 15
+
+
+def test_catalog_has_german_labels(api):
+    j = api.get("/api/catalog").json()
+    assert any(s["code"] == "FEA_STATIC" and s["de"] for s in j["services"])
+    assert {u["code"] for u in j["urgency"]} == {"standard", "express", "urgent"}
+    assert j["standards"][0] == {"code": "EC3", "label": "Eurocode 3"}
+
+
+def test_env_file_loaded(tmp_path, monkeypatch):
+    f = tmp_path / ".env"
+    f.write_text('# c\n\nADMIN_TOKEN="from-file"\nDB_PATH=x.db\nCORS_ORIGINS=keep\n')
+    monkeypatch.delenv("ADMIN_TOKEN", raising=False)
+    monkeypatch.delenv("DB_PATH", raising=False)
+    monkeypatch.setenv("CORS_ORIGINS", "real")
+    s = load_settings(f)
+    assert (s.admin_token, s.db_path, s.cors_origins) == ("from-file", "x.db", "real")
+    monkeypatch.delenv("ADMIN_TOKEN")  # setdefault wrote to os.environ directly
+    monkeypatch.delenv("DB_PATH")
+
+
+def test_body_too_large_413(api):
+    r = api.post("/api/inquiries", content=b"x" * 25_000, headers={"Content-Type": "application/json"})
+    assert r.status_code == 413
+
+
+def test_static_pages_served(api):
+    for p in ("/demo", "/embed", "/review"):
+        r = api.get(p)
+        assert r.status_code == 200 and r.headers["x-content-type-options"] == "nosniff"
+    r = api.get("/widget.js")
+    assert r.status_code == 200 and "javascript" in r.headers["content-type"]
+    assert api.get("/", follow_redirects=False).headers["location"] == "/demo"
+
+
+def test_pipeline_crash_returns_503(api, monkeypatch):
+    def boom(*a, **k):
+        raise RuntimeError("kaboom")
+
+    monkeypatch.setattr("app.main.run_pipeline", boom)
+    r = api.post("/api/inquiries", json=body())
+    assert r.status_code == 503
+    assert r.json() == {"detail": "Service temporarily unavailable, please try again"}

@@ -24,3 +24,13 @@ def make_inquiry():
         return InquiryIn(**data)
 
     return _make
+
+
+@pytest.fixture
+def api(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from app.config import Settings
+    from app.main import create_app
+
+    return TestClient(create_app(Settings(llm_mode="mock", db_path=str(tmp_path / "t.db"), rate_limit_per_min=1000)))
