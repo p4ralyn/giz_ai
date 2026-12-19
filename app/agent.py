@@ -1,4 +1,5 @@
 """Pipeline: scope -> infer -> missing -> retrieve -> draft (retry, mock fallback) -> validate."""
+import logging
 from dataclasses import dataclass, field
 
 from app.catalog import SERVICES
@@ -9,6 +10,8 @@ from app.models import DraftContext, InquiryIn
 from app.retrieval import retrieve
 from app.rules import _has, is_in_scope, missing_inputs
 from app.validator import validate
+
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -47,7 +50,7 @@ def run_pipeline(inq: InquiryIn, quotes: list[dict], client) -> PipelineResult:
     retrieved = retrieve(eff, quotes) if quotes else []
     viol: list[str] = []
     draft, attempts, reason, fallback = None, 0, "", False
-    for _ in range(2):
+    for _ in range(1 if isinstance(client, MockClient) else 2):  # mock is deterministic: no retry
         attempts += 1
         try:
             draft = client.generate_draft(DraftContext(eff, retrieved, missing, viol))
@@ -63,6 +66,9 @@ def run_pipeline(inq: InquiryIn, quotes: list[dict], client) -> PipelineResult:
     if fallback:
         draft = MockClient().generate_draft(DraftContext(eff, retrieved, missing))
         viol = validate(draft, eff, retrieved, missing)
+        if viol:
+            reason += "; draft still invalid — engineer must prepare quote manually"
+            log.warning("mock fallback draft still invalid: %s", viol[0])
     return PipelineResult(
         "needs_info" if missing else "ready_for_review", missing, [r["id"] for r in retrieved],
         draft, viol, client.name, fallback, reason if fallback else None, attempts, eff.services,
