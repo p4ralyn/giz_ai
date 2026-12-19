@@ -6,7 +6,7 @@ Engineering Inquiry Web Tool & Quote Agent. An SME puts an inquiry form on its h
 
 ## 1. Overview
 
-Status: feature-complete prototype. Embeddable widget → FastAPI → rules + retrieval + LLM draft + validator → SQLite, with an engineer review page. 109 tests (unit, API, browser E2E).
+Status: feature-complete prototype. Embeddable widget → FastAPI → rules + retrieval + LLM draft + validator → SQLite, with an engineer review page. 116 tests (unit, API, browser E2E).
 
 Core principle: **the code decides and the LLM only writes**. Code decides scope, missing inputs and arithmetic. The LLM (Google Gemini) writes the summary, the customer feedback and the draft quote. A deterministic validator checks every draft. If the model is unavailable or keeps failing validation, a mock generator with no LLM takes over.
 
@@ -24,6 +24,7 @@ Core principle: **the code decides and the LLM only writes**. Code decides scope
 | `app/models.py` | Pydantic models: `InquiryIn`, `AgentDraft` (`Quote`, `LineItem`, `ChecklistItem`), `InquiryResponse`; `DraftContext` dataclass |
 | `app/db.py` | SQLite access: schema, seeding from JSON, inquiry save/get/list |
 | `app/retrieval.py` | TF-IDF retrieval of similar historical quotes |
+| `app/policy.py` | Quote policy: rate card, surcharges, tolerance, line-hour bounds, hours band, line and total arithmetic, and the prompt's pricing-rules text |
 | `app/rules.py` | Deterministic scope gate and missing-input check |
 | `app/validator.py` | Deterministic validator for AI-drafted quotes (9 rules) |
 | `app/agent.py` | Pipeline orchestration: scope → service inference → missing inputs → retrieval → LLM draft → validate → retry → fallback |
@@ -53,11 +54,20 @@ Pipeline:
 6. **Fallback.** The mock client is never retried, because its output is deterministic. If the retry still fails, `MockClient` drafts instead, with `fallback_used=True` and a short `fallback_reason`. A client exception (network, timeout, 429/503, malformed JSON) skips the retry and goes straight to the mock, so the customer is never left waiting. If even the mock draft fails validation (for example, no matching past quote), `fallback_reason` tells the engineer to prepare the quote by hand.
 7. **Result.** `PipelineResult` holds status (`needs_info` if inputs are missing, else `ready_for_review`), missing codes, retrieved ids, draft, final violations, llm_mode, fallback flag and reason, attempts, and effective services.
 
-`customer_message(result, lang)` returns the polite EN/DE decline for out-of-scope requests, and otherwise the draft's `customer_feedback`.
+The result builds its own customer-facing output. `customer_message` holds the EN/DE decline for out-of-scope requests and the draft's `customer_feedback` otherwise. `missing_labels` holds the missing inputs as labels in the inquiry language. `record()` returns the JSON that gets stored. `thanks_message(lang)` gives the honeypot reply. `PipelineResult` takes keyword arguments only.
 
 ## 4. Components
 
-**Catalogue (`app/catalog.py`).** Six services: `FEA_STATIC`, `FATIGUE`, `STEEL_EC3`, `PRESSURE_VESSEL`, `MODAL`, `THERMAL`. Each one lists its required inputs, out of seven input types (CAD model, 2D drawings, load cases, material spec, boundary conditions, operating conditions, load spectrum). Rate card (EUR/h): senior engineer 120, engineer 95, documentation 75. Urgency surcharge: standard 0 %, express 20 %, urgent 40 %. `label(code, lang)` returns EN/DE labels for inputs, services and the extra missing items (`pressure_standard`, `project_description`).
+**Quote policy (`app/policy.py`).** One module owns every pricing number and the arithmetic:
+- `RATES` and `SURCHARGE`
+- `TOL` (0.01), `LINE_HOURS` (0.5–80) and `BAND` (0.7–1.3)
+- `amount(role, hours)` and `totals(amounts, urgency)`
+- `hours_band(services, retrieved)`
+- `prompt_rules(urgency)`, the pricing-rules text inserted into the Gemini prompt, including the exact 70–130 % hours band
+
+The validator, the mock and the prompt all read from this module, so the model is told exactly the rules it is checked against. `catalog.py` re-exports `RATES` and `SURCHARGE`.
+
+**Catalogue (`app/catalog.py`).** Six services: `FEA_STATIC`, `FATIGUE`, `STEEL_EC3`, `PRESSURE_VESSEL`, `MODAL`, `THERMAL`. Each one lists its required inputs, out of seven input types (CAD model, 2D drawings, load cases, material spec, boundary conditions, operating conditions, load spectrum). `label(code, lang)` returns EN/DE labels for inputs, services and the extra missing items (`pressure_standard`, `project_description`).
 
 **Models (`app/models.py`).** `InquiryIn` is the form payload. It strips whitespace (so a blank name fails), checks the email by regex, requires consent to be true, rejects unknown codes and de-duplicates lists. `website` is a honeypot field. The code `Literal` types are built from the catalogue keys, and a test guards against drift between the two. `AgentDraft` is the JSON contract the LLM must return. It is also passed to Gemini as the response schema.
 
@@ -120,10 +130,10 @@ SQLite (`DB_PATH`, `:memory:` in tests). Table `historical_quotes(id, data JSON)
 | Decisions | Scope and missing inputs decided by deterministic rules, never by the LLM |
 | Grounding | Retrieval of precedents; every quote line must cite a retrieved quote |
 | Output | 9-rule validator (arithmetic, rate card, citations, coverage, hours band, review step, no price or ID leak to the customer, no PII in the summary) |
-| Robustness | One retry with violations fed back, then deterministic mock fallback; a pipeline crash returns 503, never a traceback; Gemini timeout 30 s |
+| Robustness | Gemini concurrency and daily-call caps (past them, requests fall back to the mock); one retry with violations fed back, then deterministic mock fallback; a pipeline crash returns 503, never a traceback; Gemini timeout 30 s |
 | Prompt injection | Customer text sits in an escaped, delimited data block marked "data, not instructions"; the validator enforces the rules whatever the model writes |
 | Human in the loop | The quote is never sent to the customer and is always labelled a draft for engineer approval |
-| Admin | `X-Admin-Token` checked with constant-time comparison; 5 failed attempts per IP per minute lead to 429; startup warning if the token is still the default |
+| Admin | `X-Admin-Token` checked with constant-time comparison; if no token is configured, a random one is generated at startup; 5 failed attempts per IP per minute lead to 429 |
 | Web | CORS allowlist, `nosniff` and `no-referrer` headers, `/review` cannot be framed (`frame-ancestors 'none'`) while `/embed` stays frameable, no innerHTML with data |
 | GDPR | Consent text tells the customer their data is processed with an AI assistant (Google Gemini) and checked by engineers; only name and description go into the prompt, never the email |
 
@@ -134,6 +144,7 @@ Run `uv run pytest -q` (all offline).
 - `test_retrieval.py`: seed data integrity, retrieval ranking and coverage, DB round-trip
 - `test_rules.py`: scope and missing-input cases
 - `test_validator.py`: one test per rule, plus false-positive guards
+- `test_policy.py`: arithmetic, the hours band, and agreement between the prompt rules and the validator band
 - `test_agent.py`: mock validity for every service, fallback and retry paths, injection resistance, service inference, prompt contents and escaping
 - `test_api.py`: complete, missing-data and out-of-scope flows; 422, 413, 400, 429 and 503; honeypot; admin auth; catalog; static pages; `.env` loading
 - `e2e/test_widget.py` (Playwright, Chromium): widget render, complete and missing submissions, no prices in the customer UI, mobile layout, DE toggle, review page
@@ -144,6 +155,6 @@ Playwright needs one-time setup: `uv run playwright install chromium`.
 
 Environment variables (see `.env.example`): `LLM_MODE` (auto|gemini|mock), `GEMINI_API_KEY`, `GEMINI_MODEL` (default `gemini-3.5-flash-lite`), `ADMIN_TOKEN`, `DB_PATH`, `CORS_ORIGINS`, `RATE_LIMIT_PER_MIN`. Setup: `uv sync`. `.env` in the repo root is read at startup; real environment variables win.
 
-Run: `uv run uvicorn app.main:app --reload`, then open `http://127.0.0.1:8000/demo` (form) and `/review` (engineer view, token = `ADMIN_TOKEN`). With no `GEMINI_API_KEY` the app runs fully offline in mock mode.
+Run: `uv run uvicorn --factory app.main:create_app --reload`, then open `http://127.0.0.1:8000/demo` (form) and `/review` (engineer view, token = `ADMIN_TOKEN`). If `ADMIN_TOKEN` is empty, a one-time token is generated and printed in the startup log. The factory pattern means importing `app.main` creates no database and reads no `.env`. Behind a reverse proxy, run uvicorn with `--proxy-headers --forwarded-allow-ips=<proxy ip>` so the per-IP limits see real clients. Gemini usage is capped by `LLM_MAX_CONCURRENT` (default 4) and `LLM_DAILY_LIMIT` (default 500); past either cap, requests fall back to the mock. With no `GEMINI_API_KEY` the app runs fully offline in mock mode.
 
 Model choice: the default is `gemini-3.5-flash-lite`. It is stable and on the free tier. In live tests it took about 2.5 s per inquiry and its drafts passed the validator on the first attempt. Larger flash models were overloaded on the free tier (503 or 504 errors after 26–60 s) and would have fallen back to the mock.
