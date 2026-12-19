@@ -7,6 +7,7 @@ from collections import defaultdict, deque
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 
@@ -48,6 +49,11 @@ class SizeGuard:
             st = scope["app"].state
             if scope["path"] != "/api/admin/quotes/import":
                 cap = BODY_CAPS[scope["path"]]
+                if scope["path"] == "/api/intake/parse-drawing":  # refuse floods before reading up to 8 MB
+                    try:
+                        st.throttle("drawing:" + (scope["client"][0] if scope.get("client") else "?"), 6, add=False)
+                    except HTTPException:
+                        return await JSONResponse({"detail": "Too many requests"}, status_code=429)(scope, receive, send)
             else:
                 host = scope["client"][0] if scope.get("client") else "?"
                 if st.admin_locked(host):  # locked out: refuse before reading the body
@@ -105,11 +111,17 @@ def create_app(settings: Settings | None = None, client=None) -> FastAPI:
     quotes = load_quotes(conn)
     db_lock = threading.Lock()
     hits: dict[str, deque] = defaultdict(deque)  # ponytail: in-memory, single-process ceiling
+    lock = threading.Lock()  # sync handlers run in a threadpool
 
     app = FastAPI(title="Engineering Inquiry Tool")
     app.state.settings, app.state.client, app.state.conn, app.state.quotes = settings, client, conn, quotes
     app.state.db_lock = db_lock
     app.add_middleware(SizeGuard)
+
+    @app.exception_handler(RequestValidationError)
+    async def bad_request(_, exc: RequestValidationError):  # drop input/ctx: NaN there is not JSON-serialisable
+        return JSONResponse({"detail": [{k: e[k] for k in ("type", "loc", "msg") if k in e} for e in exc.errors()]}, status_code=422)
+
     app.add_middleware(  # added last = outermost, so 400/413 responses still carry CORS headers
         CORSMiddleware,
         allow_origins=[o.strip() for o in settings.cors_origins.split(",")],
@@ -119,20 +131,22 @@ def create_app(settings: Settings | None = None, client=None) -> FastAPI:
 
     def throttle(key: str, limit: int, add: bool = True):
         now = time.monotonic()
-        for k in [k for k, d in hits.items() if d and now - d[-1] > 60]:  # evict idle clients
-            del hits[k]
-        q = hits[key]
-        while q and now - q[0] > 60:
-            q.popleft()
-        if len(q) >= limit:
-            raise HTTPException(429, "Too many requests")
-        if add:
-            q.append(now)
-        elif not q:
-            del hits[key]
+        with lock:
+            for k in [k for k, d in hits.items() if d and now - d[-1] > 60]:  # evict idle clients
+                hits.pop(k, None)
+            q = hits[key]
+            while q and now - q[0] > 60:
+                q.popleft()
+            if len(q) >= limit:
+                raise HTTPException(429, "Too many requests")
+            if add:
+                q.append(now)
+            elif not q:
+                hits.pop(key, None)
 
     def admin_fail(host: str):
-        hits["admin:" + host].append(time.monotonic())
+        with lock:
+            hits["admin:" + host].append(time.monotonic())
 
     def admin_locked(host: str) -> bool:
         try:

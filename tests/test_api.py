@@ -230,3 +230,47 @@ def test_app_imports_cleanly_in_fresh_process():
     for mod in ("app.main", "app.policy", "app.agent", "app.catalog"):
         r = subprocess.run([sys.executable, "-c", f"import {mod}"], capture_output=True, text=True)
         assert r.returncode == 0, r.stderr
+
+
+def test_throttle_is_thread_safe(api):
+    import sys
+    import threading
+
+    errors = []
+
+    def work(n):
+        try:
+            for j in range(500):
+                api.app.state.throttle(f"t{(n + j) % 50}", 10**9)
+        except Exception as e:
+            errors.append(e)
+
+    old = sys.getswitchinterval()
+    sys.setswitchinterval(1e-6)
+    try:
+        ts = [threading.Thread(target=work, args=(i,)) for i in range(8)]
+        [t.start() for t in ts]
+        [t.join() for t in ts]
+    finally:
+        sys.setswitchinterval(old)
+    assert not errors
+
+
+def test_drawing_throttle_refuses_before_body(api):
+    import base64
+
+    body = {"mime": "image/png", "data_b64": base64.b64encode(b"\x89PNG\r\n\x1a\n").decode()}
+    for _ in range(6):
+        api.post("/api/intake/parse-drawing", json=body)
+    r = api.post("/api/intake/parse-drawing", content=b"{", headers={"Content-Type": "application/json"})
+    assert r.status_code == 429  # bad body would be 422 if the handler ran
+    assert r.json() == {"detail": "Too many requests"}
+
+
+def test_nan_body_gives_422_not_500(api, make_inquiry):
+    h = {"Content-Type": "application/json"}
+    r = api.post("/api/intake/validate", content='{"design_pressure_bar": NaN}', headers=h)
+    assert r.status_code == 422
+    assert all("input" not in e and "ctx" not in e for e in r.json()["detail"])
+    data = make_inquiry().model_dump_json()[:-1] + ', "design_pressure_bar": NaN}'
+    assert api.post("/api/inquiries", content=data, headers=h).status_code == 422
