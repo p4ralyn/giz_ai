@@ -42,55 +42,51 @@ def draft(service, **kw):
     return IntakeDraft(**d)
 
 
-@pytest.mark.parametrize("service", COMPLETE)
-def test_complete_service_has_nothing_missing(service):
-    i = assess(draft(service))
-    assert i.missing == [] and i.readiness == "FIXED_QUOTE_READY" and i.completion_pct == 100
-
-
-@pytest.mark.parametrize("service", COMPLETE)
-def test_each_required_depth_field_is_enforced(service):
-    for code, f in FIELDS.items():
-        d = COMPLETE[service]
-        if code == "pressure_standard":
-            if service != "PRESSURE_VESSEL":
+def test_service_complete_and_each_depth_field_enforced():
+    for service in COMPLETE:
+        i = assess(draft(service))
+        assert i.missing == [] and i.readiness == "FIXED_QUOTE_READY" and i.completion_pct == 100, service
+        for code in FIELDS:
+            d = COMPLETE[service]
+            if code == "pressure_standard":
+                if service != "PRESSURE_VESSEL":
+                    continue
+                kw = dict(standards=[])
+            elif code in d:
+                kw = {code: "" if code in ("material_grade", "support_description", "frequency_range_hz", "target_load_cycles") else None}
+            else:
                 continue
-            kw = dict(standards=[])
-        elif code in d:
-            kw = {code: "" if code in ("material_grade", "support_description", "frequency_range_hz", "target_load_cycles") else None}
-        else:
-            continue
-        i = assess(draft(service, **kw))
-        assert i.missing == [code], (service, code)
-        assert i.readiness == "INCOMPLETE"
+            i = assess(draft(service, **kw))
+            assert i.missing == [code], (service, code)
+            assert i.readiness == "INCOMPLETE", (service, code)
 
 
-def test_deliverable_level_required_for_all_services():
-    assert assess(draft("MODAL", deliverable_level=None)).missing == ["deliverable_level"]
+def test_missing_fields_and_tick_overlap():
+    ticks5 = ["cad_model", "load_cases", "load_spectrum", "material_spec", "boundary_conditions"]
+    cases = [
+        ("deliverable level", draft("MODAL", deliverable_level=None), ["deliverable_level"], None),
+        ("legacy ticks", IntakeDraft(services=["FEA_STATIC"], description=DESC, deliverables=["report"], load_case_bucket="1_2",
+                                     inputs=["cad_model", "material_spec", "boundary_conditions"]), [], None),
+        ("ticks not bucket/cycles", IntakeDraft(services=["FEA_STATIC", "FATIGUE"], description=DESC, deliverables=["report"], inputs=ticks5),
+         ["load_case_bucket", "target_load_cycles"], "INCOMPLETE"),
+        ("pv tick not pressure", draft("PRESSURE_VESSEL", design_pressure_bar=None), ["design_pressure_bar"], None),
+    ]
+    for cid, inq, missing, readiness in cases:
+        i = assess(inq)
+        assert i.missing == missing, f"{cid}: {i.missing!r}"
+        assert readiness is None or i.readiness == readiness, f"{cid}: {i.readiness!r}"
 
 
-def test_legacy_ticks_satisfy_overlapping_fields():
-    i = assess(IntakeDraft(services=["FEA_STATIC"], description=DESC, deliverables=["report"], load_case_bucket="1_2",
-                           inputs=["cad_model", "material_spec", "boundary_conditions"]))
-    assert i.missing == []
-
-
-def test_ticks_do_not_replace_load_case_bucket_or_cycles():
-    i = assess(IntakeDraft(services=["FEA_STATIC", "FATIGUE"], description=DESC, deliverables=["report"],
-                           inputs=["cad_model", "load_cases", "load_spectrum", "material_spec", "boundary_conditions"]))
-    assert i.missing == ["load_case_bucket", "target_load_cycles"] and i.readiness == "INCOMPLETE"
-
-
-def test_pressure_vessel_tick_does_not_replace_design_pressure():
-    d = draft("PRESSURE_VESSEL", design_pressure_bar=None)
-    assert assess(d).missing == ["design_pressure_bar"]
-
-
-def test_tri_state_assumed_is_not_missing_and_yields_text():
+def test_readiness_levels_and_assumptions():
     i = assess(draft("FEA_STATIC", material_grade="", assume=["material_grade"]))
     assert i.missing == []
     assert i.assumptions == ["Material grade unconfirmed — engineer assumes S355J2 structural steel pending confirmation"]
     assert i.readiness == "BUDGETARY_READY" and 0 < i.completion_pct < 100
+    i = assess(IntakeDraft())
+    assert i.readiness == "INCOMPLETE" and i.completion_pct == 0
+    assert assess(draft("FEA_STATIC", load_case_bucket=None)).readiness == "INCOMPLETE"
+    assert assess(draft("FEA_STATIC", load_case_bucket=None, assume=["load_case_bucket"])).readiness == "BUDGETARY_READY"
+    assert assess(draft("FEA_STATIC")).readiness == "FIXED_QUOTE_READY"
 
 
 def test_missing_feedback_has_chips_and_assume_option():
@@ -103,31 +99,26 @@ def test_missing_feedback_has_chips_and_assume_option():
     assert i.missing_labels == ["Load cases"]
 
 
-def test_two_d_only_warns_cad_rebuild_and_adds_hours():
+def test_cad_rebuild_and_two_phase_rules():
     inq = draft("FEA_STATIC", inputs=["drawings_2d"])
     i = assess(inq)
     assert i.missing == [] and i.readiness == "BUDGETARY_READY"
     assert any(f["severity"] == "warning" and f["field"] == "cad_model" for f in i.feedback)
     adj = policy.adjustments(inq)
     assert [(a["role"], a["hours"], a["source_quote_ids"]) for a in adj] == [("engineer", 6, ["POLICY"])]
-
-
-def test_sketch_plus_auditable_is_two_phase():
     i = assess(draft("FEA_STATIC", inputs=["sketch"], deliverable_level="auditable"))
     assert i.two_phase and i.readiness == "BUDGETARY_READY"
     assert not assess(draft("FEA_STATIC", inputs=["sketch"])).two_phase
     assert not assess(draft("FEA_STATIC", inputs=["sketch", "cad_model"], deliverable_level="auditable")).two_phase
-
-
-def test_no_services_is_incomplete_with_zero_pct():
-    i = assess(IntakeDraft())
-    assert i.readiness == "INCOMPLETE" and i.completion_pct == 0
-
-
-def test_readiness_transitions():
-    assert assess(draft("FEA_STATIC", load_case_bucket=None)).readiness == "INCOMPLETE"
-    assert assess(draft("FEA_STATIC", load_case_bucket=None, assume=["load_case_bucket"])).readiness == "BUDGETARY_READY"
-    assert assess(draft("FEA_STATIC")).readiness == "FIXED_QUOTE_READY"
+    inq = draft("PRESSURE_VESSEL", inputs=["drawings_2d"])  # no operating_conditions tick, no CAD
+    i = assess(inq)
+    assert "operating_conditions" not in i.missing and i.missing == []
+    assert not policy.needs_cad_rebuild(inq) and i.readiness == "FIXED_QUOTE_READY"
+    assert not any(f["field"] == "cad_model" for f in i.feedback) and policy.adjustments(inq) == []
+    assert policy.needs_cad_rebuild(draft("PRESSURE_VESSEL", inputs=["sketch"]))
+    assert policy.needs_cad_rebuild(draft("FEA_STATIC", inputs=["drawings_2d"]))
+    assert not policy.needs_cad_rebuild(draft("STEEL_EC3", inputs=["drawings_2d"]))
+    assert not policy.needs_cad_rebuild(draft("FEA_STATIC", inputs=["drawings_2d", "existing_fea"]))
 
 
 def test_adjustment_hours_table():
@@ -150,21 +141,6 @@ def _with_policy(good, **kw):
     return inq, d
 
 
-def test_policy_lines_accepted_when_exact(good):
-    inq, d = _with_policy(good, load_case_bucket="3_5")
-    sub, pct, total = policy.totals([li["amount"] for li in d["quote"]["line_items"]], inq.urgency)
-    d["quote"].update(subtotal=sub, total=total)
-    assert check((inq, d)) == []
-
-
-def test_policy_line_rejected_when_not_an_adjustment(good):
-    inq, d = good
-    d = copy.deepcopy(d)
-    d["quote"]["line_items"].append(_line("Free extra", "FEA_STATIC", "engineer", 5, ["POLICY"]))
-    d["quote"]["subtotal"] = d["quote"]["total"] = sum(li["amount"] for li in d["quote"]["line_items"])
-    assert any(v.startswith("policy:") for v in check((inq, d)))
-
-
 def _policy_draft(good, mutate):
     inq, d = _with_policy(good, load_case_bucket="3_5")
     mutate(d["quote"]["line_items"])
@@ -172,19 +148,22 @@ def _policy_draft(good, mutate):
     return check((inq, d))
 
 
-def test_policy_duplicate_line_rejected(good):
-    assert any(v.startswith("policy:") for v in _policy_draft(good, lambda li: li.append(dict(li[-1]))))
+def test_policy_lines_validated(good):
+    inq, d = _with_policy(good, load_case_bucket="3_5")
+    sub, pct, total = policy.totals([li["amount"] for li in d["quote"]["line_items"]], inq.urgency)
+    d["quote"].update(subtotal=sub, total=total)
+    assert check((inq, d)) == [], "exact"
+    inq, d = good
+    d = copy.deepcopy(d)
+    d["quote"]["line_items"].append(_line("Free extra", "FEA_STATIC", "engineer", 5, ["POLICY"]))
+    d["quote"]["subtotal"] = d["quote"]["total"] = sum(li["amount"] for li in d["quote"]["line_items"])
+    assert any(v.startswith("policy:") for v in check((inq, d))), "not an adjustment"
 
-
-def test_policy_omitted_required_line_rejected(good):
-    assert any(v.startswith("policy:") for v in _policy_draft(good, lambda li: li.pop()))
-
-
-def test_policy_wrong_hours_rejected(good):
     def bump(li):
         li[-1]["hours"] = 4
         li[-1]["amount"] = 4 * li[-1]["rate"]
-    assert any(v.startswith("policy:") for v in _policy_draft(good, bump))
+    for cid, mutate in [("duplicate", lambda li: li.append(dict(li[-1]))), ("omitted", lambda li: li.pop()), ("wrong hours", bump)]:
+        assert any(v.startswith("policy:") for v in _policy_draft(good, mutate)), cid
 
 
 def test_rule_10_assumption_must_be_in_quote(good):
@@ -240,6 +219,7 @@ def test_pipeline_strips_model_added_policy_lines(make_inquiry):
 
 # API
 def test_validate_endpoint(api):
+    from app.rules import infer_services
     r = api.post("/api/intake/validate", json={"services": ["FEA_STATIC"]})
     assert r.status_code == 200
     j = r.json()
@@ -247,11 +227,16 @@ def test_validate_endpoint(api):
     assert len(j["missing"]) == len(j["missing_labels"]) and j["two_phase"] is False
     assert all({"severity", "pillar", "field", "message", "quick_replies"} <= set(f) for f in j["feedback"])
     assert 0 <= j["completion_pct"] <= 100
-
-
-def test_validate_endpoint_empty_body_and_bad_value(api):
     assert api.post("/api/intake/validate", json={}).status_code == 200
     assert api.post("/api/intake/validate", json={"design_pressure_bar": -1}).status_code == 422
+    desc = "Fatigue assessment of a welded crane runway beam, 2 million cycles"
+    j = api.post("/api/intake/validate", json={"description": desc}).json()
+    assert j["feedback"][0]["field"] == "services" and j["feedback"][0]["severity"] == "blocker"
+    d = IntakeDraft(description=desc)
+    a = assess(d.model_copy(update={"services": infer_services(d, quotes())}))
+    assert (j["readiness"], j["completion_pct"], j["missing"]) == (a.readiness, a.completion_pct, a.missing)
+    j = api.post("/api/intake/validate", json={"description": "Please build a website for our shop"}).json()
+    assert any(f["field"] == "services" and f["severity"] == "blocker" for f in j["feedback"])
 
 
 def test_validate_is_rate_limited(tmp_path):
@@ -264,14 +249,11 @@ def test_validate_is_rate_limited(tmp_path):
     assert codes[:60] == [200] * 60 and codes[60] == 429
 
 
-def test_catalog_lists_fields(api):
+def test_catalog_and_inquiry_response(api):
+    from tests.test_api import body
     f = {x["code"]: x for x in api.get("/api/catalog").json()["fields"]}
     assert f["load_case_bucket"]["kind"] == "select" and f["design_pressure_bar"]["unit"] == "bar"
     assert f["material_grade"]["services"] == "all"
-
-
-def test_inquiry_response_has_readiness_and_assumptions(api):
-    from tests.test_api import body
     j = api.post("/api/inquiries", json=body(deliverables=[], deliverable_level="standard", load_case_bucket="1_2",
                                              assume=["material_grade"], inputs=["cad_model", "boundary_conditions"])).json()
     assert j["readiness"] == "BUDGETARY_READY" and len(j["assumptions"]) == 1
@@ -309,33 +291,3 @@ def test_extract_json_mock_none_and_gemini_stub():
 
     c = GeminiClient("k", "m", _client=SimpleNamespace(models=SimpleNamespace(generate_content=gen)))
     assert c.extract_json("prompt", {"type": "object"}) == {"a": 1} and seen["contents"] == "prompt"
-
-
-def test_pressure_vessel_values_satisfy_operating_conditions_and_drawings_need_no_rebuild():
-    inq = draft("PRESSURE_VESSEL", inputs=["drawings_2d"])  # no operating_conditions tick, no CAD
-    i = assess(inq)
-    assert "operating_conditions" not in i.missing and i.missing == []
-    assert not policy.needs_cad_rebuild(inq) and i.readiness == "FIXED_QUOTE_READY"
-    assert not any(f["field"] == "cad_model" for f in i.feedback) and policy.adjustments(inq) == []
-
-
-def test_sketch_always_rebuilds_but_drawings_only_when_service_needs_cad():
-    assert policy.needs_cad_rebuild(draft("PRESSURE_VESSEL", inputs=["sketch"]))
-    assert policy.needs_cad_rebuild(draft("FEA_STATIC", inputs=["drawings_2d"]))
-    assert not policy.needs_cad_rebuild(draft("STEEL_EC3", inputs=["drawings_2d"]))
-    assert not policy.needs_cad_rebuild(draft("FEA_STATIC", inputs=["drawings_2d", "existing_fea"]))
-
-
-def test_validate_infers_services_when_none_ticked(api):
-    from app.rules import infer_services
-    desc = "Fatigue assessment of a welded crane runway beam, 2 million cycles"
-    j = api.post("/api/intake/validate", json={"description": desc}).json()
-    assert j["feedback"][0]["field"] == "services" and j["feedback"][0]["severity"] == "blocker"
-    d = IntakeDraft(description=desc)
-    a = assess(d.model_copy(update={"services": infer_services(d, quotes())}))
-    assert (j["readiness"], j["completion_pct"], j["missing"]) == (a.readiness, a.completion_pct, a.missing)
-
-
-def test_validate_out_of_scope_keeps_services_blocker(api):
-    j = api.post("/api/intake/validate", json={"description": "Please build a website for our shop"}).json()
-    assert any(f["field"] == "services" and f["severity"] == "blocker" for f in j["feedback"])
