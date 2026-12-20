@@ -19,68 +19,74 @@ const T = {
   fromText: "from your text", fromDrawing: "from drawing", hints: "Suggestions from your input:",
   adv: "Similar past projects", advHint: "Anonymised ideas from comparable work. Add what applies to your scope.",
   advEmpty: "Tick a service to see ideas from similar projects.", add: "+ Add to scope", added: "Added",
-  assuming: "We will assume:", readiness: "Readiness", pct: "complete", yes: "Yes", sel: "Select...",
+  assuming: "We will assume:", readiness: "Readiness", pct: "complete", needs: "What we still need", yes: "Yes", sel: "Select...",
   f: { name: "Name", email: "Email", description: "Description (10 to 3000 characters)", consent: "Consent is required", company: "Company", country: "Country" },
 };
 
 const CSS = `
-:host{display:block;max-width:100%;box-sizing:border-box;color:#1d2733;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+:host{display:block;max-width:100%;box-sizing:border-box;color:#14241c;font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 *,*::before,*::after{box-sizing:border-box}
-form{background:#fff;border:1px solid #cfd8e3;border-top:4px solid #1f4e79;border-radius:4px;padding:20px;position:relative}
-fieldset{border:0;margin:0 0 20px;padding:0;min-width:0}
-legend{font-weight:600;font-size:15px;color:#1f4e79;padding:0 0 8px;border-bottom:1px solid #e3e9f0;width:100%;margin-bottom:10px}
+form{background:#fff;border:1px solid #d4e2da;border-top:5px solid #0f4d36;border-radius:12px;padding:24px;position:relative;box-shadow:0 10px 30px -18px rgba(11,42,31,.35)}
+fieldset{border:0;margin:0 0 22px;padding:0;min-width:0}
+legend{font-weight:700;font-size:15px;letter-spacing:.01em;color:#0f4d36;padding:0 0 8px;border-bottom:2px solid #e3efe8;width:100%;margin-bottom:12px}
 .grid{display:grid;grid-template-columns:1fr;gap:12px 16px}
 @media(min-width:640px){.grid{grid-template-columns:1fr 1fr}.opts{columns:2}}
 label.f{display:block;font-size:14px;font-weight:500}
-input[type=text],input[type=email],textarea{display:block;width:100%;margin-top:4px;padding:9px 10px;border:1px solid #9aa9ba;border-radius:3px;font:inherit;color:inherit;background:#fff}
+input[type=text],input[type=email],textarea{display:block;width:100%;margin-top:4px;padding:10px 12px;border:1px solid #b7c8be;border-radius:8px;font:inherit;color:inherit;background:#fff;transition:border-color .15s,box-shadow .15s}
 textarea{min-height:120px;resize:vertical}
-input:focus-visible,textarea:focus-visible,button:focus-visible{outline:3px solid #7aa7d6;outline-offset:1px}
+input:focus-visible,textarea:focus-visible,button:focus-visible{outline:3px solid #7cc4a0;outline-offset:1px}
+input[type=text]:focus,input[type=email]:focus,textarea:focus,select:focus,input[type=number]:focus{border-color:#1f7a57;box-shadow:0 0 0 3px rgba(31,122,87,.15)}
+input[type=checkbox],input[type=radio]{accent-color:#0f4d36}
 .opt{display:flex;gap:8px;align-items:flex-start;padding:4px 0;font-size:15px;break-inside:avoid}
 .opt input{margin-top:5px;flex:none}
-.hint,.count{font-size:13px;color:#566579}
+.hint,.count{font-size:13px;color:#56675e}
 .count{text-align:right}
 .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
-button{font:inherit;cursor:pointer;border-radius:3px}
-button.primary{background:#1f4e79;color:#fff;border:1px solid #1f4e79;padding:11px 22px;font-weight:600}
-button.primary:hover{background:#173b5c}
+button{font:inherit;cursor:pointer;border-radius:8px}
+button.primary{background:#0f4d36;color:#fff;border:1px solid #0f4d36;padding:12px 26px;font-weight:600;box-shadow:0 6px 16px -8px rgba(15,77,54,.7)}
+button.primary:hover{background:#0b3a29}
 button:disabled{opacity:.6;cursor:wait}
-.result{margin-top:16px;padding:14px 16px;border-radius:3px;border:1px solid #b9d3b9;background:#f0f7f0}
+.result{margin-top:16px;padding:16px 18px;border-radius:10px;border:1px solid #b5d8c4;background:#eef7f1}
 .result.err{border-color:#e0b4b4;background:#fbf1f1}
 .result h3{margin:10px 0 4px;font-size:15px}
 .result p{margin:0}
 .result ul{margin:4px 0 0;padding-left:20px}
-input[type=number],select{display:block;width:100%;margin-top:4px;padding:9px 10px;border:1px solid #9aa9ba;border-radius:3px;font:inherit;color:inherit;background:#fff}
-input:disabled,select:disabled{background:#eef1f5;color:#6b7a8c}
-select:focus-visible,input[type=number]:focus-visible{outline:3px solid #7aa7d6;outline-offset:1px}
-.layout{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
+input[type=number],select{display:block;width:100%;margin-top:4px;padding:10px 12px;border:1px solid #b7c8be;border-radius:8px;font:inherit;color:inherit;background:#fff}
+input:disabled,select:disabled{background:#eef3f0;color:#6b7c72}
+select:focus-visible,input[type=number]:focus-visible{outline:3px solid #7cc4a0;outline-offset:1px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;align-items:start}
 @media(min-width:1024px){.layout{grid-template-columns:minmax(0,1fr) 300px}.side{position:sticky;top:12px}}
-.side{background:#f7f9fc;border:1px solid #cfd8e3;border-top:4px solid #5b83ab;border-radius:4px;padding:14px 16px}
-.side h2{margin:0 0 4px;font-size:15px;color:#1f4e79}
+.side{background:#f4f9f6;border:1px solid #d4e2da;border-top:5px solid #1f7a57;border-radius:12px;padding:16px 18px}
+.side h2{margin:0 0 4px;font-size:15px;color:#0f4d36}
 .side ul{list-style:none;margin:8px 0 0;padding:0}
-.side li{padding:8px 0;border-top:1px solid #e3e9f0;font-size:14px}
+.side li{padding:9px 0;border-top:1px solid #e3efe8;font-size:14px}
 .side li button{display:block;margin-top:6px}
-.meter{position:sticky;top:0;z-index:2;background:#fff;border:1px solid #cfd8e3;border-radius:3px;padding:10px 12px;margin:-4px 0 16px;box-shadow:0 2px 4px rgba(31,78,121,.08)}
+.meter{position:sticky;top:0;z-index:2;background:#fff;border:1px solid #d4e2da;border-radius:10px;padding:10px 14px;margin:-6px 0 12px;box-shadow:0 4px 12px -6px rgba(11,42,31,.25)}
 .meter .row{display:flex;justify-content:space-between;gap:8px;font-size:14px;font-weight:600;flex-wrap:wrap}
-.bar{height:8px;background:#e3e9f0;border-radius:4px;margin-top:6px;overflow:hidden}
-.bar i{display:block;height:100%;background:#b33;width:0}
+.bar{height:8px;background:#e3efe8;border-radius:4px;margin-top:6px;overflow:hidden}
+.bar i{display:block;height:100%;background:#b33;width:0;transition:width .3s}
 .meter[data-readiness=BUDGETARY_READY] .bar i{background:#d08a00}
-.meter[data-readiness=FIXED_QUOTE_READY] .bar i{background:#2d7a2d}
+.meter[data-readiness=FIXED_QUOTE_READY] .bar i{background:#1f7a57}
 .meter[data-readiness=INCOMPLETE] .lvl{color:#a02525}
 .meter[data-readiness=BUDGETARY_READY] .lvl{color:#8a5a00}
-.meter[data-readiness=FIXED_QUOTE_READY] .lvl{color:#1f6b1f}
-.fb{list-style:none;margin:8px 0 0;padding:0;font-size:14px}
-.fb li{padding:6px 0;border-top:1px solid #eef1f5}
-.sev{display:inline-block;font-size:12px;font-weight:700;padding:0 6px;border-radius:8px;margin-right:6px;background:#e3e9f0}
+.meter[data-readiness=FIXED_QUOTE_READY] .lvl{color:#14603f}
+.needs{background:#f7faf8;border:1px solid #e3efe8;border-radius:10px;padding:8px 14px;margin:0 0 20px}
+.needs:not(:has(li)){display:none}
+.needs h3{margin:4px 0 2px;font-size:14px;color:#0f4d36}
+.fb{list-style:none;margin:4px 0 0;padding:0;font-size:14px}
+.fb li{padding:7px 0;border-top:1px solid #e9f1ec}
+.sev{display:inline-block;font-size:12px;font-weight:700;padding:0 7px;border-radius:8px;margin-right:6px;background:#e3efe8}
 .sev.blocker{background:#f8dcdc;color:#7a1b1b}.sev.warning{background:#fbeccb;color:#6b4700}
-.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
-button.chip{background:#fff;border:1px solid #1f4e79;color:#1f4e79;padding:3px 10px;font-size:13px;border-radius:12px}
-button.chip:hover{background:#eaf1f8}
-button.sec{background:#fff;border:1px solid #1f4e79;color:#1f4e79;padding:7px 14px;font-weight:600}
-.assume{display:flex;gap:6px;align-items:center;font-size:12px;color:#566579;margin-top:3px}
-.badge{display:inline-block;font-size:11px;font-weight:600;padding:0 6px;margin-left:6px;border-radius:8px;background:#dce9f7;color:#173b5c;vertical-align:middle}
-.unit{font-weight:400;color:#566579}
-.tell{background:#f7f9fc;border:1px solid #e3e9f0;border-radius:3px;padding:12px;margin:0 0 20px}
-.tell .stat{font-size:13px;color:#566579;margin-top:6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:5px}
+button.chip{background:#fff;border:1px solid #1f7a57;color:#0f4d36;padding:3px 11px;font-size:13px;border-radius:999px}
+button.chip:hover{background:#e8f3ed}
+button.sec{background:#fff;border:1px solid #0f4d36;color:#0f4d36;padding:8px 16px;font-weight:600}
+button.sec:hover{background:#e8f3ed}
+.assume{display:flex;gap:6px;align-items:center;font-size:12px;color:#56675e;margin-top:3px}
+.badge{display:inline-block;font-size:11px;font-weight:600;padding:0 7px;margin-left:6px;border-radius:8px;background:#dcefe4;color:#0b3a29;vertical-align:middle}
+.unit{font-weight:400;color:#56675e}
+.tell{background:#f4f9f6;border:1px solid #e3efe8;border-radius:10px;padding:14px;margin:0 0 22px}
+.tell .stat{font-size:13px;color:#56675e;margin-top:6px}
 .tell ul{margin:6px 0 0;padding-left:20px;font-size:14px}
 .bad{border-color:#b33!important}
 .opt.bad{outline:2px solid #b33;outline-offset:2px;padding:4px 6px}
@@ -396,9 +402,9 @@ class InquiryWidget extends HTMLElement {
     this.fb = el("ul", { class: "fb", "data-testid": "feedback", "aria-live": "polite" });
     this.meter = el("div", { class: "meter", "data-testid": "readiness", "data-readiness": "INCOMPLETE" },
       el("div", { class: "row", "aria-live": "polite" }, el("span", null, t.readiness + ": ", el("span", { class: "lvl" }, "")), el("span", { class: "pct" }, "")),
-      el("div", { class: "bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": "0", "aria-label": t.readiness }, el("i")),
-      this.fb);
-    form.append(this.meter, this.tell());
+      el("div", { class: "bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": "0", "aria-label": t.readiness }, el("i")));
+    // Only the slim meter is sticky; the needs list scrolls with the form so it never covers fields.
+    form.append(this.meter, el("div", { class: "needs" }, el("h3", null, t.needs), this.fb), this.tell());
     form.append(
       el("fieldset", null, el("legend", t.contact),
         el("div", { class: "grid" },

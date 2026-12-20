@@ -5,28 +5,31 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Beispiel Berechnungstechnik GmbH (fictional demo)</title>
 <style>
-:root{--ink:#1d2733;--navy:#1f4e79;--steel:#566579;--line:#d5dde7;--paper:#f4f6f9}
+:root{--ink:#14241c;--g900:#0b2a1f;--g800:#0f4d36;--g600:#1f7a57;--steel:#56675e;--line:#d4e2da;--paper:#f3f7f4;--gold:#d9b45a}
 *{box-sizing:border-box}
 body{margin:0;color:var(--ink);background:var(--paper);font:17px/1.6 Georgia,"Times New Roman",serif}
-h1,h2,h3,nav,.note,.embed,.tag{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-header{background:#fff;border-bottom:1px solid var(--line)}
+h1,h2,h3,nav,.note,.embed,.tag,.kicker{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{background:var(--g900);border-bottom:1px solid rgba(255,255,255,.08)}
 .wrap{max-width:960px;margin:0 auto;padding:0 20px}
-header .wrap{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;padding-top:16px;padding-bottom:16px}
-.brand{font:700 18px system-ui,sans-serif;color:var(--navy)}
+header .wrap{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding-top:16px;padding-bottom:16px}
+.brand{font:700 18px system-ui,sans-serif;color:#fff;display:flex;align-items:center;gap:10px}
+.brand::before{content:"";width:12px;height:12px;border-radius:3px;background:var(--gold)}
+header .note{color:#a9c4b6}
 .note{font-size:13px;color:var(--steel)}
-.hero{background:var(--navy);color:#fff;padding:56px 0 48px}
-.hero h1{font-size:clamp(28px,5vw,42px);line-height:1.15;margin:0 0 12px;max-width:20ch}
-.hero p{margin:0;max-width:60ch;color:#d6e3f1}
-section{padding:40px 0}
+.hero{background:radial-gradient(1200px 400px at 80% -10%,#1f7a57 0%,transparent 60%),linear-gradient(160deg,var(--g900) 0%,var(--g800) 100%);color:#fff;padding:72px 0 64px}
+.kicker{display:inline-block;font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--gold);margin-bottom:14px}
+.hero h1{font-size:clamp(30px,5vw,46px);line-height:1.12;margin:0 0 14px;max-width:20ch}
+.hero p{margin:0;max-width:60ch;color:#cfe3d8}
+section{padding:44px 0}
 main.wrap{max-width:1180px}
-h2{font-size:24px;margin:0 0 16px;color:var(--navy)}
-.services{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:0;border:1px solid var(--line);background:#fff}
-.services div{padding:16px 18px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);margin:-1px 0 0 -1px}
-.services h3{margin:0 0 4px;font-size:16px}
+h2{font-size:26px;margin:0 0 18px;color:var(--g800)}
+.services{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.services div{padding:18px 20px;background:#fff;border:1px solid var(--line);border-left:4px solid var(--g600);border-radius:10px;box-shadow:0 8px 24px -18px rgba(11,42,31,.4)}
+.services h3{margin:0 0 4px;font-size:16px;color:var(--g800)}
 .services p{margin:0;font-size:15px;color:var(--steel)}
-.embed{margin-top:32px;background:#fff;border:1px dashed var(--steel);padding:14px 16px;font-size:14px}
-.embed code{display:block;margin-top:6px;padding:8px 10px;background:var(--paper);overflow-x:auto;white-space:pre;font:13px ui-monospace,Menlo,monospace}
-footer{padding:24px 0 40px;color:var(--steel);font:13px system-ui,sans-serif}
+.embed{margin-top:32px;background:#fff;border:1px dashed var(--g600);border-radius:10px;padding:14px 16px;font-size:14px}
+.embed code{display:block;margin-top:6px;padding:8px 10px;background:var(--paper);border-radius:6px;overflow-x:auto;white-space:pre;font:13px ui-monospace,Menlo,monospace}
+footer{padding:28px 0 44px;color:#a9c4b6;background:var(--g900);font:13px system-ui,sans-serif}
 </style>
 </head>
 <body>
@@ -36,6 +39,7 @@ footer{padding:24px 0 40px;color:var(--steel);font:13px system-ui,sans-serif}
 </div></header>
 
 <div class="hero"><div class="wrap">
+  <span class="kicker">Independent calculation engineering</span>
   <h1>Engineering calculations you can sign off on</h1>
   <p>FEA, fatigue, Eurocode steel, pressure vessels. Documented, reproducible, checked by a chartered engineer.</p>
 </div></div>
