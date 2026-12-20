@@ -8,13 +8,10 @@ from app.validator import validate
 from tests.test_validator import R
 
 
-def test_amount_and_totals():
+def test_amount_totals_and_hours_band_multi_service():
     assert policy.amount("engineer", 1.5) == 142.5
     sub, pct, total = policy.totals([142.5, 120.0], "express")
     assert (sub, pct, total) == (262.5, 0.2, round(262.5 * 1.2, 2))
-
-
-def test_hours_band_multi_service():
     assert policy.hours_band(["FEA_STATIC"], R) == pytest.approx((0.7 * 20, 1.3 * 30))
     assert policy.hours_band(["FEA_STATIC", "MODAL"], R) == pytest.approx((0.7 * 32, 1.3 * 42))
     assert policy.hours_band(["BUCKLING"], R) is None
