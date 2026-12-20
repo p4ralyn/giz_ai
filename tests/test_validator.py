@@ -55,44 +55,30 @@ def check(good, mutate=None, retrieved=R, missing=(), inq=None):
     return validate(d, DraftContext(inq, retrieved, replace(assess(inq), missing=list(missing))))
 
 
-def test_good_draft_passes(good):
+def test_good_draft_passes_and_schema_error_reported(good):
     assert check(good) == []
-
-
-def test_schema_error_reported(good):
     out = check(good, lambda d: d.pop("quote"))
     assert len(out) == 1 and out[0].startswith("schema:")
 
 
-def test_wrong_rate_flagged(good):
-    out = check(good, lambda d: d["quote"]["line_items"][0].update(rate=90, amount=900))
-    assert any(x.startswith("rate:") for x in out)
+def test_pricing_rules_flagged(good):
+    cases = [
+        ("rate:", lambda d: d["quote"]["line_items"][0].update(rate=90, amount=900)),
+        ("arithmetic:", lambda d: d["quote"].update(total=1.0)),
+        ("surcharge:", lambda d: d["quote"].update(urgency_surcharge_pct=0.2)),
+    ]
+    for prefix, m in cases:
+        assert any(x.startswith(prefix) for x in check(good, m)), prefix
 
 
-def test_bad_arithmetic_flagged(good):
-    out = check(good, lambda d: d["quote"].update(total=1.0))
-    assert any(x.startswith("arithmetic:") for x in out)
-
-
-def test_wrong_surcharge_flagged(good):
-    out = check(good, lambda d: d["quote"].update(urgency_surcharge_pct=0.2))
-    assert any(x.startswith("surcharge:") for x in out)
-
-
-def test_uncited_line_flagged(good):
+def test_grounding_and_coverage_flagged(good, make_inquiry):
     out = check(good, lambda d: d["quote"]["line_items"][0].update(source_quote_ids=[]))
-    assert any(x.startswith("grounding:") for x in out)
-
-
-def test_citation_outside_retrieved_flagged(good):
+    assert any(x.startswith("grounding:") for x in out), "uncited"
     out = check(good, lambda d: d["quote"]["line_items"][0].update(source_quote_ids=["HQ-2025-999"]))
-    assert any("HQ-2025-999" in x for x in out)
-
-
-def test_missing_service_coverage_flagged(good, make_inquiry):
+    assert any("HQ-2025-999" in x for x in out), "outside retrieved"
     inq = make_inquiry(services=["FEA_STATIC", "MODAL"])
     out = check(good, inq=inq)
-    assert any(x.startswith("coverage:") and "MODAL" in x for x in out)
+    assert any(x.startswith("coverage:") and "MODAL" in x for x in out), "coverage"
 
 
 def test_hours_out_of_band_flagged(good):
@@ -108,51 +94,24 @@ def test_checklist_without_review_flagged(good):
     assert any(x.startswith("checklist:") for x in out)
 
 
-def test_price_leak_in_feedback_flagged(good):
-    out = check(good, lambda d: d.update(customer_feedback="Estimated cost is 2000 EUR."))
-    assert any(x.startswith("feedback:") for x in out)
-
-
-def test_quote_id_leak_in_feedback_flagged(good):
-    out = check(good, lambda d: d.update(customer_feedback="Similar to HQ-2025-001."))
-    assert any(x.startswith("feedback:") for x in out)
+def test_feedback_leaks_and_empty_flagged(good):
+    for case, text in [("price", "Estimated cost is 2000 EUR."), ("quote id", "Similar to HQ-2025-001.")]:
+        out = check(good, lambda d: d.update(customer_feedback=text))
+        assert any(x.startswith("feedback:") for x in out), case
+    assert "feedback: empty" in check(good, lambda d: d.update(customer_feedback="  "))
 
 
 def test_feedback_must_list_missing_labels(good):
     assert any("load_spectrum" in x for x in check(good, missing=["load_spectrum"]))
     ok = lambda d: d.update(customer_feedback="Please send: " + label("load_spectrum").lower())
     assert check(good, ok, missing=["load_spectrum"]) == []
-
-
-def test_pii_in_summary_flagged(good):
-    out = check(good, lambda d: d.update(internal_summary="Contact max@example.com or +49 170 1234567"))
-    assert any(x.startswith("pii:") for x in out)
-
-
-def test_phone_in_summary_flagged(good):
-    out = check(good, lambda d: d.update(internal_summary="Call +49 30 1234567"))
-    assert any(x.startswith("pii:") for x in out)
-
-
-def test_date_in_summary_not_pii(good):
-    assert check(good, lambda d: d.update(internal_summary="Static check, deadline 2026-01-15, ref 10-20-30-40.")) == []
-
-
-def test_empty_feedback_flagged(good):
-    assert "feedback: empty" in check(good, lambda d: d.update(customer_feedback="  "))
-
-
-def test_missing_violation_names_label(good):
     out = check(good, missing=["load_spectrum"])
-    assert any(f"'{label('load_spectrum')}' (load_spectrum)" in x for x in out)
+    assert any(f"'{label('load_spectrum')}' (load_spectrum)" in x for x in out), "label named"
 
 
-def test_link_in_feedback_flagged(good):
+def test_links_in_feedback_flagged_but_customer_name_not(good, make_inquiry):
     out = check(good, lambda d: d.update(customer_feedback="Thanks, visit www.example.com for more."))
     assert any("contains a link" in v for v in out)
-
-
-def test_customer_name_not_flagged_as_link(make_inquiry):
     from app import db
     from app.llm.mock import MockClient
     from app.retrieval import retrieve
@@ -165,3 +124,10 @@ def test_customer_name_not_flagged_as_link(make_inquiry):
     d = MockClient().generate_draft(ctx)
     d["customer_feedback"] += " See www.evil.com."
     assert any("contains a link 'www." in v for v in validate(d, ctx))
+
+
+def test_pii_in_summary_flagged_but_dates_ok(good):
+    for case, text in [("email+phone", "Contact max@example.com or +49 170 1234567"), ("phone", "Call +49 30 1234567")]:
+        out = check(good, lambda d: d.update(internal_summary=text))
+        assert any(x.startswith("pii:") for x in out), case
+    assert check(good, lambda d: d.update(internal_summary="Static check, deadline 2026-01-15, ref 10-20-30-40.")) == []
