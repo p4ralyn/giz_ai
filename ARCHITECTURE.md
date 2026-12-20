@@ -8,7 +8,7 @@ Engineering Inquiry Web Tool & Quote Agent. An SME puts an inquiry form on its h
 
 The app is English-only: UI, labels, keywords, Gemini prompt and data. German was removed on purpose, and the catalogue labels are the place to add it back.
 
-Status: feature-complete prototype. Embeddable widget → FastAPI → intake assessment + retrieval + LLM draft + policy adjustments + validator → SQLite, with an engineer review page. 276 tests (259 unit/API, 17 browser E2E).
+Status: feature-complete prototype. Embeddable widget → FastAPI → intake assessment + retrieval + LLM draft + policy adjustments + validator → SQLite, with an engineer review page. 106 tests (96 unit/API, 10 browser E2E).
 
 Core principle: **the code decides and the LLM only writes**. Code decides scope, what is missing or assumed, readiness, adjustment lines and all arithmetic. The LLM (Google Gemini) writes the summary, the customer feedback and the draft quote lines, and also reads pasted text and drawings into form fields. A deterministic validator checks every draft. If the model is unavailable or keeps failing validation, a mock generator with no LLM takes over.
 
@@ -217,7 +217,7 @@ The 15 seed quotes (`HQ-2025-001`…`015`) cover all six services, at least twic
 
 ## 7. Tests
 
-Run `uv run pytest -q` (all offline). Count: `uv run pytest -q --co -q | tail -1` lists per-file counts; they add up to 276.
+Run `uv run pytest -q` (all offline). Count: `uv run pytest -q --co -q | tail -1` lists per-file counts; they add up to 106 (96 unit/API, 10 browser). Related cases are table-driven: one test loops over its cases and names the failing case in the assertion message.
 - `test_models.py`: payload validation, new intake fields and catalogue drift
 - `test_intake.py`: `assess()` tri-state, readiness levels, feedback and quick replies, CAD-rebuild and two-phase warnings
 - `test_extract.py`: Gemini and rule-based extraction, drawing scope, hints cap, risk hints, merge never overwriting user input
@@ -225,7 +225,7 @@ Run `uv run pytest -q` (all offline). Count: `uv run pytest -q --co -q | tail -1
 - `test_ingest.py`: JSON, CSV and PDF import, BOM, NaN, text screening, bad-row reporting
 - `test_retrieval.py`: seed data integrity, retrieval ranking and coverage, DB round-trip
 - `test_rules.py`: scope, missing-input and service-inference cases
-- `test_validator.py`: one test per rule, the POLICY Counter check, and false-positive guards
+- `test_validator.py`: every rule, grouped by area (schema, pricing, grounding and coverage, hours, checklist, customer text, PII), the POLICY Counter check, and false-positive guards
 - `test_policy.py`: arithmetic, the hours band, and agreement between the prompt rules and the validator band
 - `test_agent.py`: mock validity for every service, fallback and retry paths, policy lines and totals, injection resistance, service inference, prompt contents and escaping
 - `test_api.py`: complete, missing-data and out-of-scope flows; 422, 413, 400, 429 and 503; honeypot; admin auth; catalog; intake, advisor and import endpoints with throttles and size caps; static pages; `.env` loading
