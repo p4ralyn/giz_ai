@@ -54,7 +54,9 @@ def test_rule_based_negatives_and_numbers():
     for text, key, val in [
         ("Operating range 20-80 °C", "design_temp_c", 80.0), ("-20 °C", "design_temp_c", -20.0),
         ("Test pressure 1,000 bar", "design_pressure_bar", 1000.0), ("2,5 bar", "design_pressure_bar", 2.5),
-        ("5-10 bar", "design_pressure_bar", 10.0),
+        ("5-10 bar", "design_pressure_bar", 10.0), ("Two load cases", "load_case_bucket", "1_2"),
+        ("report within two weeks", "urgency", "express"), ("within 10 days", "urgency", "express"),
+        ("needed within a week", "urgency", "urgent"),
     ]:
         got = extract.rule_based(text)[0][key]
         assert got == val, f"{text!r}: {got!r}"
@@ -89,6 +91,10 @@ def test_from_text_paths():
     f, _ = extract.from_text("x", Stub({"assume": ["design_temp_c"], "provenance": {"a": "user_form"}, "extra_scope": ["y"],
                                         "nonlinear_contact": False, "material_grade": "S235"}))
     assert f == {"nonlinear_contact": False, "material_grade": "S235"}
+    email = "Compressed-air receiver (pressure vessel). Two load cases. 2D drawings are available. Report within two weeks."
+    f, _ = extract.from_text(email, Stub({"services": ["PRESSURE_VESSEL"], "urgency": "standard", "fluid_medium": "air"}))
+    assert f["urgency"] == "express" and f["load_case_bucket"] == "1_2" and f["inputs"] == ["drawings_2d"], f  # rule-based fills Gemini gaps
+    assert extract.from_text(TEXT, Stub({"material_grade": "1.4571"}))[0]["material_grade"] == "1.4571"  # Gemini wins conflicts
     h = extract.from_text("pump", Stub({"hints": [f"h{i}" + "x" * 300 for i in range(9)]}))[1]
     assert len(h) == 5 and all(len(x) <= 200 for x in h)
     seen = []

@@ -88,6 +88,9 @@ def _f(s: str) -> float:
     return float(s.replace(",", "") if re.fullmatch(r"-?\d{1,3}(?:,\d{3})+", s) else s.replace(",", "."))
 
 
+_WORDS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
+
+
 def rule_based(text: str) -> tuple[dict, list[str]]:
     out: dict = {}
     if m := re.search(r"\bS\d{3}[A-Z0-9]*\b|\b1\.4\d{3}\b|\bEN AW-\d{4}\b", text):
@@ -96,8 +99,8 @@ def rule_based(text: str) -> tuple[dict, list[str]]:
         out["design_pressure_bar"] = _f(m[1])
     if m := re.search(_NUM + r"\s*(?:°|degrees?|deg)\s*C\b", text, re.I):
         out["design_temp_c"] = _f(m[1])
-    if m := re.search(r"(\d+)\s*load\s*cases?", text, re.I):
-        n = int(m[1])
+    if m := re.search(r"(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s*load\s*cases?", text, re.I):
+        n = int(m[1]) if m[1].isdigit() else _WORDS.index(m[1].lower()) + 1
         out["load_case_bucket"] = "1_2" if n <= 2 else "3_5" if n <= 5 else "6_plus"
     if m := re.search(r"(\d[\d.,]*\s*(?:million|mio|k|m)?)\s*(?:load\s*)?cycles", text, re.I):
         out["target_load_cycles"] = m[1].strip()
@@ -111,9 +114,9 @@ def rule_based(text: str) -> tuple[dict, list[str]]:
         out["standards"] = standards
     if inputs := [c for c, p in _IN.items() if re.search(p, text, re.I)]:
         out["inputs"] = inputs
-    if re.search(r"(?<!not )(?<!non-)\burgent|\basap\b", text, re.I):
+    if re.search(r"(?<!not )(?<!non-)\burgent|\basap\b|within\s+(?:a|one|1)\s+week\b|within\s+[1-7]\s+days", text, re.I):
         out["urgency"] = "urgent"
-    elif re.search(r"\bexpress\b", text, re.I):
+    elif re.search(r"\bexpress\b|within\s+(?:two|2)\s+weeks|within\s+(?:[89]|1[0-4])\s+days", text, re.I):
         out["urgency"] = "express"
     if re.search(r"\btransient\b", text, re.I):
         out["thermal_regime"] = "transient"
@@ -170,9 +173,14 @@ def from_text(text: str, client, has_services: bool = False) -> tuple[dict, list
     fields, rb_hints = rule_based(text)
     if has_services:
         fields.pop("services", None)
+    rb = _clean(fields)
     if not isinstance(raw, dict):
-        return _clean(fields), _cap(rb_hints + ([AI_DOWN] if failed else []))
-    return _clean(raw), _cap(_hints(raw) + rb_hints)
+        return rb, _cap(rb_hints + ([AI_DOWN] if failed else []))
+    # Gemini wins; the deterministic parser fills what it left empty, so a model miss never blanks a field the text states.
+    out = {**rb, **_clean(raw)}
+    if out.get("urgency") in (None, "standard") and "urgency" in rb:
+        out["urgency"] = rb["urgency"]
+    return out, _cap(_hints(raw) + rb_hints)
 
 
 def from_drawing(data: bytes, mime: str, client) -> tuple[dict, list[str]]:
