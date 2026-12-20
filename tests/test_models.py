@@ -6,20 +6,19 @@ from pydantic import ValidationError
 from app import catalog, models
 
 
-def test_valid_inquiry_parses(make_inquiry):
+def test_valid_inquiry_parses_and_dedupes_services(make_inquiry):
     inq = make_inquiry()
     assert inq.services == ["FEA_STATIC"] and len(inq.description) >= 60
+    assert make_inquiry(services=["MODAL", "MODAL"]).services == ["MODAL"]
 
 
-def test_consent_required(make_inquiry):
-    with pytest.raises(ValidationError):
-        make_inquiry(consent=False)
-
-
-def test_consent_strict(make_inquiry):
-    for v in ("yes", 1):
+def test_invalid_inquiries_rejected(make_inquiry):
+    cases = [("consent false", dict(consent=False)), ("consent yes", dict(consent="yes")), ("consent 1", dict(consent=1)),
+             ("bad email", dict(email="not-an-email")), ("unknown service", dict(services=["WARP_DRIVE"]))]
+    for cid, kw in cases:
         with pytest.raises(ValidationError):
-            make_inquiry(consent=v)
+            make_inquiry(**kw)
+            pytest.fail(f"{cid}: accepted")
 
 
 def test_nan_total_fails_validation(make_inquiry):
@@ -32,26 +31,9 @@ def test_nan_total_fails_validation(make_inquiry):
     assert validate(d, DraftContext(make_inquiry(), [], assess(make_inquiry())))[0].startswith("schema:")
 
 
-def test_bad_email_rejected(make_inquiry):
-    with pytest.raises(ValidationError):
-        make_inquiry(email="not-an-email")
-
-
-def test_unknown_service_rejected(make_inquiry):
-    with pytest.raises(ValidationError):
-        make_inquiry(services=["WARP_DRIVE"])
-
-
-def test_duplicate_services_deduped(make_inquiry):
-    assert make_inquiry(services=["MODAL", "MODAL"]).services == ["MODAL"]
-
-
-def test_every_service_required_input_is_known():
+def test_catalog_consistency():
     for svc in catalog.SERVICES.values():
         assert set(svc["required"]) <= set(catalog.INPUTS)
-
-
-def test_literals_match_catalog():
     assert set(get_args(models.ServiceCode)) == set(catalog.SERVICES)
     assert set(get_args(models.InputCode)) == set(catalog.INPUTS)
     assert set(get_args(models.StandardCode)) == set(catalog.STANDARDS)
