@@ -137,10 +137,12 @@ The validator, the mock and the prompt all read from this module, so the model i
 
 Body size caps: 20 KB by default. `/api/intake/parse-drawing` allows 8 MB (the decoded file is capped at 5.5 MB, and its type and magic bytes are checked). `/api/admin/quotes/import` allows 8 MB only when the request carries a valid admin token; otherwise it gets the 20 KB cap. The cap applies to both `Content-Length` and streamed bytes. The admin check counts only failed attempts.
 
+**Look.** Widget, demo page and review page share one dark green palette (primary `#0f4d36`, accent `#1f7a57`, ink `#14241c`); the print view of the review page stays black and white.
+
 **Widget (`app/static/widget.js`).** A custom element `<inquiry-widget api-base="">` in a Shadow DOM, so the host site's CSS can't break it and its CSS can't leak out. It loads `/api/catalog` and renders:
 - the six pillars as form sections; fields appear only for the selected services
 - a "Not sure — engineer to propose" assume toggle per field
-- a sticky readiness meter (level and percentage), fed by `/api/intake/validate`, with feedback items and quick-reply chips that fill a field or set the assumption
+- a slim sticky readiness meter (level, percentage, bar), fed by `/api/intake/validate`; below it, scrolling with the form, a "What we still need" box (hidden when empty) with feedback items and quick-reply chips that fill a field or set the assumption. Only the bar is sticky, so a long needs list never covers the fields
 - a paste box ("describe it in your own words") and a drawing upload that call the parse endpoints, with a status line
 - "from text" / "from drawing" badges next to auto-filled fields, driven by `provenance`
 - an advisor side panel with "add" buttons that put suggestions into `extra_scope` (maximum 10)
