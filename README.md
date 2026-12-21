@@ -27,6 +27,15 @@ Open http://127.0.0.1:8000/demo (customer form) and http://127.0.0.1:8000/review
 
 Behind a reverse proxy, run uvicorn with `--proxy-headers --forwarded-allow-ips=<proxy ip>` so per-IP rate limits see real clients.
 
+## Docker
+
+```bash
+docker build -t giz-inquiry .
+docker run -p 8000:8000 -e LLM_MODE=mock -e ADMIN_TOKEN=change-me giz-inquiry
+```
+
+Pass `GEMINI_API_KEY` as an env var at run time; it is never baked into the image.
+
 ## Live Gemini
 
 ```bash
